@@ -1982,8 +1982,8 @@ window.EDARA_CONFIG = {
       if (a === 'subjects') { html = await V.subjects(); render(html); return; }
       if (a === 'subject' && b) { html = await V.subject(b); render(html); return; }
       if (a === 'chapter' && b) { html = await V.chapter(b, c); render(html); bindChapter(b, c); return; }
-      if (a === 'quiz' && b) { if (!S.quiz) { await V.startQuiz('chapter', b); return; } html = V.quiz(); render(html); V.bindQuiz(); return; }
-      if (a === 'exam' && b) { if (!S.quiz) { await V.startQuiz('exam', b); return; } html = V.quiz(); render(html); V.bindQuiz(); return; }
+      if (a === 'quiz' && b) { if (!S.quiz) { await V.startQuiz('chapter', b); if (!S.quiz) return; } html = V.quiz(); render(html); V.bindQuiz(); return; }
+      if (a === 'exam' && b) { if (!S.quiz) { await V.startQuiz('exam', b); if (!S.quiz) return; } html = V.quiz(); render(html); V.bindQuiz(); return; }
       if (a === 'result' && b) { html = await V.result(b); render(html); return; }
       if (a === 'progress') { html = await V.progress(); render(html); return; }
       if (a === 'exams') { html = await V.exams(); render(html); return; }
@@ -2042,4 +2042,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-</html>
+       </html>
