@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=cc2c6b7834', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=cf41a33ed0', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -2188,11 +2188,11 @@ window.EDARA_CONFIG = {
       }
       const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending');
       if (!isPublic && !S.user) { location.hash = '#/login'; return; }
+      let html = '';
       const st = S.profile && S.profile.status;
       if (!isPublic && S.profile && S.profile.role !== 'owner' && st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
       if (!isPublic && !S.subjects.length) await loadStudentData();
 
-      let html = '';
       if (a === 'login') { html = V.login(); render(html, true); V.bindLogin(); return; }
       if (a === 'register') { html = V.register(); render(html, true); V.bindRegister(); return; }
       if (a === 'about') { html = V.about(); render(html, true); V.bindAbout(); return; }
