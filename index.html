@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
+<meta name="edara-build" content="1eb7e4 2026-12-13 01:49">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -37,14 +38,13 @@ button{font-family:inherit;font-size:inherit;cursor:pointer;border:0;background:
 input,textarea,select{font-family:inherit;font-size:15px;color:var(--ink)}
 img{max-width:100%}
 
-.page{padding:0 0 108px;animation:fade .28s ease both}
+.page{padding:0 0 108px;animation:fade .16s ease both}
 .page.nonav{padding-bottom:24px}
 .pad{padding:0 18px}
 @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.rise{animation:rise .4s cubic-bezier(.2,.8,.3,1) both}
-.rise.d1{animation-delay:.05s}.rise.d2{animation-delay:.1s}.rise.d3{animation-delay:.15s}
-.rise.d4{animation-delay:.2s}.rise.d5{animation-delay:.25s}.rise.d6{animation-delay:.3s}
+.rise{animation:rise .2s cubic-bezier(.2,.8,.3,1) both}
+.rise.d1,.rise.d2,.rise.d3,.rise.d4,.rise.d5,.rise.d6{animation-delay:0s}
 
 h1,h2,h3,h4{margin:0;line-height:1.4}
 h1{font-size:26px;font-weight:800}
@@ -126,7 +126,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
 
 .bar{height:8px;border-radius:99px;background:#e9ecf7;overflow:hidden}
 .bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#4f46e5,#7c3aed);
-  transition:width .8s cubic-bezier(.2,.8,.3,1)}
+  transition:width .25s cubic-bezier(.2,.8,.3,1)}
 .bar.amber>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
 .bar.green>i{background:linear-gradient(90deg,#10b981,#34d399)}
 .bar.navy>i{background:#3b4a90}
@@ -271,6 +271,14 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
 .fnbtn svg{width:20px;height:20px}
 .fnbtn:active{transform:scale(.96)}
 
+/* أجهزة ضعيفة: من غير حركة خالص، عشان الشاشة تفتح بسرعة */
+html.lite .page,html.lite .rise,html.lite .toast{animation:none!important}
+html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!important}
+@media (prefers-reduced-motion: reduce){
+  .page,.rise,.toast{animation:none!important}
+  *{transition-duration:0s!important}
+}
+
 </style>
 </head>
 <body>
@@ -287,7 +295,9 @@ window.EDARA_CONFIG = {
   appName: 'إدارة مدرسية',
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
-  contentVersion: '2026-12-13a'
+  contentVersion: '2026-12-13a',
+  build: '1eb7e4',
+  buildTime: '2026-12-13 01:49'
 };
 
 ;
@@ -318,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=bd6b4b4bed', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=5206a18b72', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -358,21 +368,37 @@ window.EDARA_CONFIG = {
   }
   const subjectId_of = cid => cid.replace(/-\d+$/, '');
 
-  /* ---------- كاش المحتوى: يخلي التنقل فوري ويشتغل أوفلاين ---------- */
-  const CACHE_KEY = 'edara_content_v1';
-  function cacheVersion() { return (window.Edara && window.Edara.CFG && window.Edara.CFG.contentVersion) || 'v1'; }
-  function cacheLoad() {
-    try {
-      const raw = localStorage.getItem(CACHE_KEY);
-      if (!raw) return null;
-      const d = JSON.parse(raw);
-      if (!d || d.v !== cacheVersion() || !d.subjects) return null;
-      d.chapters = d.chapters || {}; d.questions = d.questions || {};
-      return d;
-    } catch (e) { return null; }
+  /* ---------- كاش المحتوى: يخلي التنقل فوري ويشتغل أوفلاين ----------
+     كل حاجة متخزنة على مفتاح صغير لوحدها (المواد، فصول كل مادة، أسئلة كل فصل)
+     والكتابة بتتأجل لوقت فراغ الجهاز، عشان مايتجمّدش التطبيق على موبايل ضعيف. */
+  const CACHE_TAG = 'edara_c_' + ((window.Edara && window.Edara.CFG && window.Edara.CFG.contentVersion) || 'v1') + ':';
+  function cGet(key) {
+    try { const raw = localStorage.getItem(CACHE_TAG + key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
   }
-  let CC = cacheLoad();
-  function cacheSave() { try { localStorage.setItem(CACHE_KEY, JSON.stringify(CC)); } catch (e) { } }
+  const waiting = new Map();
+  let flushQueued = false;
+  function idle(fn) {
+    if ('requestIdleCallback' in window) return requestIdleCallback(fn, { timeout: 600 });
+    return setTimeout(fn, 40);
+  }
+  function flushNow() {
+    if (!waiting.size) return;
+    const items = Array.from(waiting.entries());
+    waiting.clear();
+    for (const [k, v] of items) { try { localStorage.setItem(CACHE_TAG + k, JSON.stringify(v)); } catch (e) { } }
+  }
+  function cSet(key, value) {
+    waiting.set(key, value);
+    if (flushQueued) return;
+    flushQueued = true;
+    idle(() => { flushQueued = false; flushNow(); });
+  }
+  function cSetNow(key, value) { waiting.delete(key); try { localStorage.setItem(CACHE_TAG + key, JSON.stringify(value)); } catch (e) { } }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
+  }
+  const CC = { subjects: cGet('subjects'), chapters: {}, questions: {} };
 
   /* ---------- طابور العمليات: يشتغل أوفلاين ويتزامن لما الشبكة ترجع ---------- */
   const OPS_KEY = 'edara_ops_v1';
@@ -476,38 +502,56 @@ window.EDARA_CONFIG = {
     /* ---------------- content ---------------- */
     async subjects() {
       if (cloud) {
-        if (CC && CC.subjects) return CC.subjects;
+        if (CC.subjects) return CC.subjects;
         const { data, error } = await sb.from('subjects').select('*').order('sort');
         if (error) throw error;
-        CC = CC || { v: cacheVersion(), chapters: {}, questions: {} };
-        CC.subjects = data || []; cacheSave();
+        CC.subjects = data || []; cSetNow('subjects', CC.subjects);
         return CC.subjects;
       }
       return demoSubjects();
     },
-    contentCached() { return !!(CC && CC.subjects && CC.chapters && CC.questions && Object.keys(CC.questions).length); },
+    contentCached() { return !!(CC.subjects && CC.subjects.length); },
     async warmContent() {
       if (!cloud) return { ok: false };
-      if (this.contentCached()) return { ok: true, fromCache: true };
+      if (this.contentCached()) { this.prefetchQuestions(); return { ok: true, fromCache: true }; }
       const [subsRes, chsRes] = await Promise.all([
         sb.from('subjects').select('*').order('sort'),
         sb.from('chapters').select('*').order('number')
       ]);
       if (subsRes.error) throw subsRes.error;
       if (chsRes.error) throw chsRes.error;
-      let qs = [];
-      for (let from = 0; from < 20000; from += 1000) {
-        const { data, error } = await sb.from('questions').select('*').order('sort').range(from, from + 999);
-        if (error) throw error;
-        qs = qs.concat(data || []);
-        if (!data || data.length < 1000) break;
-      }
-      const chapters = {}, questions = {};
-      (chsRes.data || []).forEach(c => { (chapters[c.subject_id] = chapters[c.subject_id] || []).push(c); });
-      qs.forEach(q => { (questions[q.chapter_id] = questions[q.chapter_id] || []).push(q); });
-      CC = { v: cacheVersion(), subjects: subsRes.data || [], chapters, questions };
-      cacheSave();
-      return { ok: true, subjects: CC.subjects.length, chapters: (chsRes.data || []).length, questions: qs.length };
+      CC.subjects = subsRes.data || [];
+      cSetNow('subjects', CC.subjects);
+      const grouped = {};
+      (chsRes.data || []).forEach(c => { (grouped[c.subject_id] = grouped[c.subject_id] || []).push(c); });
+      Object.keys(grouped).forEach(k => { CC.chapters[k] = grouped[k]; cSetNow('ch:' + k, grouped[k]); });
+      flushNow();
+      this.prefetchQuestions();
+      return { ok: true, subjects: CC.subjects.length, chapters: (chsRes.data || []).length };
+    },
+    /* بنك الأسئلة بيتحمّل في الخلفية وقت ما الجهاز فاضي: الشاشة تفتح بسرعة،
+       والتحميل يخلص قبل ما يحتاجه الطالب، والأوفلاين يبقى كامل. */
+    _prefetching: false,
+    async prefetchQuestions() {
+      if (!cloud || this._prefetching) return { ok: false };
+      this._prefetching = true;
+      try {
+        const ids = [];
+        Object.keys(CC.chapters).forEach(sid => (CC.chapters[sid] || []).forEach(c => {
+          if (!CC.questions[c.id] && !localStorage.getItem(CACHE_TAG + 'q:' + c.id)) ids.push(c.id);
+        }));
+        for (let i = 0; i < ids.length; i += 8) {
+          const chunk = ids.slice(i, i + 8);
+          const { data, error } = await sb.from('questions').select('*').in('chapter_id', chunk).order('sort');
+          if (error) break;
+          const byCh = {};
+          (data || []).forEach(q => { (byCh[q.chapter_id] = byCh[q.chapter_id] || []).push(q); });
+          chunk.forEach(id => { const list = byCh[id] || []; CC.questions[id] = list; cSet('q:' + id, list); });
+          await new Promise(r => idle(r));
+        }
+        flushNow();
+        return { ok: true, chapters: ids.length };
+      } finally { this._prefetching = false; }
     },
     async prefetchAll(onProgress) {
       if (!cloud) return { ok: false };
@@ -519,28 +563,30 @@ window.EDARA_CONFIG = {
         await Promise.all(chs.map(c => this.questions(c.id).catch(() => [])));
         done++; if (onProgress) onProgress(done, total);
       }
-      cacheSave();
+      flushNow();
       return { ok: true, subjects: subs.length };
     },
     async chapters(subjectId) {
       if (cloud) {
         if (!subjectId || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(subjectId))) return [];
-        if (CC && CC.chapters && CC.chapters[subjectId]) return CC.chapters[subjectId];
+        if (CC.chapters[subjectId]) return CC.chapters[subjectId];
+        const stored = cGet('ch:' + subjectId);
+        if (stored) { CC.chapters[subjectId] = stored; return stored; }
         const { data, error } = await sb.from('chapters').select('*').eq('subject_id', subjectId).order('number');
         if (error) return [];
-        CC = CC || { v: cacheVersion(), chapters: {}, questions: {} };
-        CC.chapters[subjectId] = data || []; cacheSave();
+        CC.chapters[subjectId] = data || []; cSet('ch:' + subjectId, CC.chapters[subjectId]);
         return CC.chapters[subjectId];
       }
       return demoChapters(subjectId);
     },
     async questions(chapterId) {
       if (cloud) {
-        if (CC && CC.questions && CC.questions[chapterId]) return CC.questions[chapterId];
+        if (CC.questions[chapterId]) return CC.questions[chapterId];
+        const stored = cGet('q:' + chapterId);
+        if (stored) { CC.questions[chapterId] = stored; return stored; }
         const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('sort');
         if (error) throw error;
-        CC = CC || { v: cacheVersion(), chapters: {}, questions: {} };
-        CC.questions[chapterId] = data || []; cacheSave();
+        CC.questions[chapterId] = data || []; cSet('q:' + chapterId, CC.questions[chapterId]);
         return CC.questions[chapterId];
       }
       return demoQuestions(chapterId);
@@ -550,7 +596,7 @@ window.EDARA_CONFIG = {
         const chs = await this.chapters(subjectId);
         const ids = chs.map(c => c.id);
         if (!ids.length) return [];
-        if (CC && CC.questions && ids.every(id => CC.questions[id])) {
+        if (ids.every(id => CC.questions[id])) {
           const out = [];
           ids.forEach(id => out.push(...CC.questions[id]));
           return out;
@@ -565,11 +611,22 @@ window.EDARA_CONFIG = {
     async questionCounts() {
       // {subjectId: n}
       if (cloud) {
+        const m = {};
+        let complete = Object.keys(CC.chapters).length > 0;
+        Object.keys(CC.chapters).forEach(sid => (CC.chapters[sid] || []).forEach(c => {
+          const list = CC.questions[c.id] || cGet('q:' + c.id);
+          if (!list) { complete = false; return; }
+          m[sid] = (m[sid] || 0) + list.length;
+        }));
+        if (complete) return m;
+        const stored = cGet('counts');
+        if (stored) return stored;
         const { data, error } = await sb.from('questions').select('chapter_id, chapters(subject_id)');
         if (error) throw error;
-        const m = {};
-        (data || []).forEach(r => { const s = r.chapters && r.chapters.subject_id; if (s) m[s] = (m[s] || 0) + 1; });
-        return m;
+        const out = {};
+        (data || []).forEach(r => { const s = r.chapters && r.chapters.subject_id; if (s) out[s] = (out[s] || 0) + 1; });
+        cSetNow('counts', out);
+        return out;
       }
       const subs = await demoSubjects(); const m = {};
       for (const s of subs) m[s.id] = (await this.subjectQuestions(s.id)).length;
@@ -713,7 +770,7 @@ window.EDARA_CONFIG = {
     async chapterById(id) {
       if (cloud) {
         if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(id))) return null;
-        if (CC && CC.chapters) {
+        {
           for (const k of Object.keys(CC.chapters)) {
             const hit = (CC.chapters[k] || []).find(c => c.id === id);
             if (hit) return hit;
@@ -999,6 +1056,35 @@ window.EDARA_CONFIG = {
       return !!(r && r.outcome === 'accepted');
     }
   };
+
+  /* ---------- نسخة التطبيق والتحديث ---------- */
+  window.EdaraUpdate = {
+    build() {
+      const c = window.Edara.CFG || {};
+      return { id: c.build || '؟', time: c.buildTime || '؟' };
+    },
+    async reset() {
+      // بنمسح النسخة المحفوظة والكاش، ونسيب تسجيل الدخول وأي إجابة لسه ما اترفعتش
+      try { await DB.flushOps(); } catch (e) { }
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+      } catch (e) { }
+      try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) { }
+      try { Object.keys(localStorage).forEach(k => { if (k.indexOf('edara_c_') === 0) localStorage.removeItem(k); }); } catch (e) { }
+      try { sessionStorage.clear(); } catch (e) { }
+      location.replace(location.pathname + '?v=' + Date.now());
+    }
+  };
+  /* أجهزة ضعيفة: نقلل الحركة والانتقالات عشان الشاشة تفتح بسرعة */
+  try {
+    const weak = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+      (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
+      (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (weak) document.documentElement.classList.add('lite');
+  } catch (e) { }
 
   /* ---------- أيقونات ---------- */
   const I = {
@@ -1486,7 +1572,8 @@ window.EDARA_CONFIG = {
       '<div class="pad"><div class="row between small"><span class="muted">سؤال ' + ar(i + 1) + ' من ' + ar(q.qs.length) + '</span><b style="color:#4f46e5">' + pct(((i + 1) / q.qs.length) * 100) + '</b></div>' +
       '<div class="bar" style="margin:8px 0 16px"><i style="width:' + (((i + 1) / q.qs.length) * 100) + '%"></i></div>' +
       '<div class="row between" style="margin-bottom:12px"><span class="small muted">' + ar(item.points || 1) + ' ' + ((item.points || 1) > 2 ? 'درجات' : (item.points || 1) > 1 ? 'درجتين' : 'درجة') + '</span><span class="chip">' + typeName + '</span></div>' +
-      '<h2 style="font-size:17px;line-height:1.8;margin-bottom:16px">' + esc(item.prompt) + '</h2>' + input + feedback(item, ans, q.kind) +
+      '<h2 style="font-size:17px;line-height:1.8;margin-bottom:16px">' + esc(item.prompt) + '</h2>' + input +
+      '<div id="fbWrap">' + feedback(item, ans, q.kind) + '</div>' +
       (item.hint ? '<div class="callout amber" style="margin-top:14px"><div class="h"> تلميح</div>' + esc(item.hint) + '</div>' : '') +
       '<div class="row between" style="margin-top:14px"><button class="chip ' + (flagged ? 'amber' : '') + '" id="flagBtn">' + I.flag + ' ' + (flagged ? 'متعلّم للرجوع' : 'علّمه للرجوع له بعدين') + '</button>' +
       '<span class="small muted">' + (q.flagged.size ? ar(q.flagged.size) + ' سؤال متعلّم' : '') + '</span></div>' +
@@ -1498,8 +1585,18 @@ window.EDARA_CONFIG = {
   V.bindQuiz = function () {
     const q = S.quiz; if (!q) return;
     const item = q.qs[q.idx];
-    U.root.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => { q.answers[q.idx] = +b.dataset.opt; U.route(); }));
-    U.root.querySelectorAll('[data-tf]').forEach(b => b.addEventListener('click', () => { q.answers[q.idx] = b.dataset.tf === 'true'; U.route(); }));
+    const fbWrap = document.getElementById('fbWrap');
+    const paint = () => {
+      const ansNow = q.answers[q.idx];
+      U.root.querySelectorAll('[data-opt]').forEach(b => b.classList.toggle('on', +b.dataset.opt === ansNow));
+      U.root.querySelectorAll('[data-tf]').forEach(b => {
+        const on = (b.dataset.tf === 'true') === ansNow;
+        b.classList.toggle('on', on); b.classList.toggle('err', on && b.dataset.tf === 'false');
+      });
+      if (fbWrap) fbWrap.innerHTML = feedback(item, ansNow, q.kind);
+    };
+    U.root.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => { q.answers[q.idx] = +b.dataset.opt; paint(); }));
+    U.root.querySelectorAll('[data-tf]').forEach(b => b.addEventListener('click', () => { q.answers[q.idx] = b.dataset.tf === 'true'; paint(); }));
     const eb = document.getElementById('essayBox');
     if (eb) eb.addEventListener('input', () => { q.answers[q.idx] = eb.value; });
     document.getElementById('flagBtn').addEventListener('click', async () => {
@@ -1662,6 +1759,21 @@ window.EDARA_CONFIG = {
     });
   }
 
+  function buildRow() {
+    const b = window.EdaraUpdate.build();
+    return '<div class="lrow"><span class="ic">' + I.file + '</span><div class="tx"><div class="a">الإصدار</div>' +
+      '<div class="b">' + ar(window.Edara.CFG.version) + ' — نسخة ' + esc(String(b.id)) + '</div>' +
+      '<div class="b small muted">آخر تحديث: ' + esc(String(b.time)) + '</div></div></div>';
+  }
+  function updateBtn(id) {
+    return '<button class="btn btn-outline" id="' + id + '" style="margin-top:12px">' + I.download + ' تحديث التطبيق</button>' +
+      '<div class="center small muted" style="margin-top:8px">لو التطبيق بطيء أو شايف حاجة قديمة، اضغط هنا: بيمسح النسخة المحفوظة على الجهاز وينزّل أحدث نسخة. مش هيسجّل خروجك.</div>';
+  }
+  function wireUpdate(id) {
+    const u = document.getElementById(id);
+    if (u) u.addEventListener('click', async () => { u.disabled = true; u.textContent = 'بيحدّث…'; await window.EdaraUpdate.reset(); });
+  }
+
   /* ---------------- عن التطبيق ---------------- */
   V.about = function () {
     const n = S.subjects.length || 9;
@@ -1687,13 +1799,13 @@ window.EDARA_CONFIG = {
       '<div class="card" style="margin-top:12px;background:#fff8e8;border:1px solid #f3e2b8"><div class="small" style="line-height:1.9">' +
       '<b>ملاحظة عن المحتوى:</b> الملخصات وأهم النقاط مكتوبة بمعرفتنا بالاستعانة بكتب المقرر كمرجع، وليست منقولة من الكتب.</div></div>' +
       '<div class="rows" style="margin-top:14px">' +
-      installRow() +
-      '<div class="lrow"><span class="ic">' + I.file + '</span><div class="tx"><div class="a">الإصدار</div><div class="b">' + ar(window.Edara.CFG.version) + '</div></div></div>' +
+      installRow() + buildRow() +
       '</div>' +
+      updateBtn('appUpdate') +
       '<a class="btn btn-outline" href="#/login" style="margin-top:14px">رجوع لتسجيل الدخول</a>' +
       '<div style="height:10px"></div></div></div>';
   };
-  V.bindAbout = function () { bindInstall(); };
+  V.bindAbout = function () { bindInstall(); wireUpdate('appUpdate'); };
 
   /* ---------------- تقدمي ---------------- */
   V.progress = async function () {
@@ -1781,9 +1893,9 @@ window.EDARA_CONFIG = {
       '<div class="rows" style="margin-top:14px;text-align:right">' +
       '<div class="lrow"><span class="ic">' + I.chart + '</span><div class="tx"><div class="a">وضع التشغيل</div><div class="b">' + (DB.mode === 'cloud' ? 'متصل بقاعدة البيانات' : 'وضع تجربة على هذا الجهاز') + '</div></div></div>' +
       '<a class="lrow" href="#/about"><span class="ic">' + I.info + '</span><div class="tx"><div class="a">عن التطبيق</div><div class="b">إيه هو، ولمين، واللي جواه</div></div></a>' +
-      '<div class="lrow"><span class="ic">' + I.file + '</span><div class="tx"><div class="a">الإصدار</div><div class="b">' + ar(window.Edara.CFG.version) + '</div></div></div>' +
+      buildRow() +
       '</div>' +
-      installRow() +
+      installRow() + updateBtn('appUpdate2') +
       '<button class="btn btn-outline" id="logout" style="margin-top:14px">' + I.logout + ' خروج</button>' +
       '<div class="center small muted" style="margin-top:14px"><a href="#/owner" style="color:#9aa3bd">لوحة المالك</a></div>' +
       '</div></div>';
@@ -1796,6 +1908,7 @@ window.EDARA_CONFIG = {
       try { await DB.updateName(v); S.profile.name = v; U.toast('تم الحفظ'); U.route(); } catch (e) { U.toast(e.message); }
     });
     bindInstall();
+    wireUpdate('appUpdate2');
     const l = document.getElementById('logout');
     if (l) l.addEventListener('click', async () => { await DB.signOut(); S.user = null; S.profile = null; S.quiz = null; location.hash = '#/login'; });
   };
@@ -2545,4 +2658,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-                                 </html>
+</html>
