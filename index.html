@@ -267,6 +267,12 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
 .eye svg{width:19px;height:19px}
 .eye:active{background:rgba(79,70,229,.08)}
 
+/* أزرار الرجوع والرئيسية على كل الشاشات */
+.floatnav{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;z-index:60}
+.fnbtn{width:44px;height:44px;border-radius:15px;background:#fff;border:1px solid #e6e9f5;box-shadow:0 8px 22px rgba(28,36,84,.14);display:grid;place-items:center;color:#2c3c85;cursor:pointer}
+.fnbtn svg{width:20px;height:20px}
+.fnbtn:active{transform:scale(.96)}
+
 </style>
 </head>
 <body>
@@ -313,7 +319,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=269b2efac2', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=99d0ab5374', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -840,6 +846,7 @@ window.EDARA_CONFIG = {
     users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 5.2A3.2 3.2 0 0 1 16 11"/><path d="M18 14.8c2 .8 3 2.6 3 5.2"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4"/><path d="m10 6-6 6 6 6"/></svg>',
     chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>',
     clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.5l3.5 2"/></svg>',
     flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 21V4"/><path d="M6 4h10l-2 4 2 4H6"/></svg>',
@@ -2239,7 +2246,7 @@ window.EDARA_CONFIG = {
 ;
 /* الموجّه: يقرأ الهاش ويعرض الشاشة */
 (function () {
-  const U = window.EdaraUI, { S } = U;
+  const U = window.EdaraUI, { S, I } = U;
   const { DB } = window.Edara;
   const V = window.EdaraViews;
 
@@ -2306,6 +2313,19 @@ window.EDARA_CONFIG = {
 
   function render(html, bare) {
     U.root.innerHTML = (bare ? '' : banner()) + html;
+    const hasNav = html.indexOf('class="nav"') !== -1;
+    if (!bare && !hasNav) {
+      const bar = document.createElement('div');
+      bar.className = 'floatnav';
+      bar.innerHTML = '<button type="button" class="fnbtn" id="fnBack" aria-label="رجوع">' + I.back + '</button>' +
+        '<a class="fnbtn" href="#/" aria-label="الرئيسية">' + I.home + '</a>';
+      U.root.appendChild(bar);
+      const b = bar.querySelector('#fnBack');
+      b.addEventListener('click', () => {
+        if (history.length > 1) history.back();
+        else location.hash = '#/';
+      });
+    }
     window.scrollTo(0, 0);
   }
 
@@ -2347,4 +2367,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-                                 </html>
+  </html>
