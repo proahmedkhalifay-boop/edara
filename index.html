@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=5c174b1b36', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=56b6b58cdc', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -1107,10 +1107,26 @@ window.EDARA_CONFIG = {
   const { DB } = window.Edara;
   const V = window.EdaraViews;
 
+  /* شاشة ودّية لما المحتوى يتغير أو الرابط يبقى قديم */
+  function goneScreen(kind) {
+    const msg = kind === 'subject'
+      ? 'المادة دي اتحدّثت أو اتشالت من المنهج، فالرابط اللي معاك بقى قديم.'
+      : kind === 'chapter'
+        ? 'الفصل ده اتحدّث أو اتشال من المنهج، فالرابط اللي معاك بقى قديم.'
+        : 'الحاجة اللي بتدوّر عليها اتحدّثت أو اتشالت من المنهج.';
+    return '<div class="page nonav" style="display:flex;align-items:center;justify-content:center;min-height:80vh"><div style="text-align:center;padding:0 18px;max-width:420px">' +
+      '<div style="width:64px;height:64px;border-radius:20px;background:#eef0ff;color:#4f46e5;display:grid;place-items:center;margin:0 auto 16px">' + I.layers + '</div>' +
+      '<h2 style="font-size:19px">المحتوى اتغيّر</h2>' +
+      '<div class="small muted" style="line-height:1.9;margin:8px 0 18px">' + msg + ' هتلاقي النسخة الجديدة من المنهج زي ما هي.</div>' +
+      '<a class="btn btn-primary" href="#/subjects">المواد كلها</a>' +
+      '<a class="btn btn-outline" href="#/" style="margin-top:10px">الرئيسية</a></div></div>';
+  }
+  V.goneScreen = goneScreen;
+
   /* ---------------- صفحة المادة ---------------- */
   V.subject = async function (id) {
     const s = S.subjects.find(x => x.id === id);
-    if (!s) return '<div class="page nonav"><div class="empty"><div class="em">' + I.search + '</div>المادة مش موجودة</div></div>';
+    if (!s) { S.quiz = null; return goneScreen('subject'); }
     const chs = await DB.chapters(id);
     const best = U.bestAttemptByChapter();
     const st = U.subjectStats(id, chs, best);
@@ -1166,7 +1182,7 @@ window.EDARA_CONFIG = {
       if (rc) { sid = rc.subjectId; chs = await DB.chapters(sid); ch = chs.find(c => c.id === id) || rc.chapter; }
     }
     const s = S.subjects.find(x => x.id === sid);
-    if (!ch) return '<div class="page nonav"><div class="empty"><div class="em">' + I.search + '</div>الفصل مش موجود</div></div>';
+    if (!ch) { S.quiz = null; S.reader = null; return goneScreen('chapter'); }
     const idx = chs.findIndex(c => c.id === id);
     const prev = chs[idx - 1], next = chs[idx + 1];
     const qs = await DB.questions(id);
@@ -1364,7 +1380,7 @@ window.EDARA_CONFIG = {
 
   V.result = async function (id) {
     const a = S.attempts.find(x => x.id === id) || await DB.attempt(id);
-    if (!a) return '<div class="page nonav"><div class="empty"><div class="em">' + I.layers + '</div>النتيجة مش موجودة</div></div>';
+    if (!a) return V.goneScreen('result');
     const chs = await DB.chapters(a.subject_id);
     const ch = chs.find(c => c.id === a.chapter_id);
     const subj = S.subjects.find(s => s.id === a.subject_id) || {};
@@ -1661,7 +1677,7 @@ window.EDARA_CONFIG = {
     }
     const chs = await DB.chapters(subjectId);
     const ch = chs.find(c => c.id === chapterId);
-    if (!ch) return '<div class="page nonav"><div class="empty">الفصل مش موجود</div></div>';
+    if (!ch) { S.quiz = null; S.reader = null; return V.goneScreen('chapter'); }
     const pts = ch.points || [];
     return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/cards/' + subjectId + '">' + I.chev + '</a><b style="font-size:16px">كروت المراجعة</b><span class="chip">' + ar(pts.length) + '</span></div>' +
       '<div class="pad"><div class="small muted" style="margin-bottom:12px">' + esc(ch.title) + ' — دوس على الكارت عشان يتقلب.</div>' +
