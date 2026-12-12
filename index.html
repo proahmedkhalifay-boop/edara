@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=0855e5a9bd', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=7838cf513f', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -2160,4 +2160,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-    </html>
+                                 </html>
