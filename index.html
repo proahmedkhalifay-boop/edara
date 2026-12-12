@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=85c06abd4a', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=5c174b1b36', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -577,6 +577,25 @@ window.EDARA_CONFIG = {
     },
     async deleteSubject(id) {
       const { error } = await sb.from('subjects').delete().eq('id', id); if (error) throw error;
+    },
+    async chapterById(id) {
+      if (cloud) {
+        const { data, error } = await sb.from('chapters').select('*').eq('id', id).maybeSingle();
+        if (error) throw error; return data;
+      }
+      const chs = await this.chapters(id.replace(/-\d+$/, ''));
+      return chs.find(c => c.id === id) || null;
+    },
+    async resolveChapter(id) {
+      const ch = await this.chapterById(id);
+      return ch ? { chapter: ch, subjectId: ch.subject_id } : null;
+    },
+    async questionById(id) {
+      if (cloud) {
+        const { data, error } = await sb.from('questions').select('*').eq('id', id).maybeSingle();
+        if (error) throw error; return data;
+      }
+      return null;
     },
     async saveChapter(c) {
       const row = { subject_id: c.subject_id, number: c.number, title: c.title, pages_from: c.pages_from || null, pages_to: c.pages_to || null, explain: c.explain || [], points: c.points || [] };
@@ -1139,10 +1158,14 @@ window.EDARA_CONFIG = {
 
   /* ---------------- صفحة الفصل ---------------- */
   V.chapter = async function (id, tab) {
-    const sid = id.replace(/-\d+$/, '');
+    let sid = id.replace(/-\d+$/, '');
+    let chs = await DB.chapters(sid);
+    let ch = chs.find(c => c.id === id);
+    if (!ch) {
+      const rc = await DB.resolveChapter(id).catch(() => null);
+      if (rc) { sid = rc.subjectId; chs = await DB.chapters(sid); ch = chs.find(c => c.id === id) || rc.chapter; }
+    }
     const s = S.subjects.find(x => x.id === sid);
-    const chs = await DB.chapters(sid);
-    const ch = chs.find(c => c.id === id);
     if (!ch) return '<div class="page nonav"><div class="empty"><div class="em">' + I.search + '</div>الفصل مش موجود</div></div>';
     const idx = chs.findIndex(c => c.id === id);
     const prev = chs[idx - 1], next = chs[idx + 1];
@@ -1229,7 +1252,9 @@ window.EDARA_CONFIG = {
   V.startQuiz = async function (kind, id) {
     let qs, subjectId, chapterId = null, limitSec = 0;
     if (kind === 'chapter') {
-      chapterId = id; subjectId = id.replace(/-\d+$/, '');
+      chapterId = id;
+      const rc = await DB.resolveChapter(id).catch(() => null);
+      subjectId = rc ? rc.subjectId : id.replace(/-\d+$/, '');
       qs = await DB.questions(id);
     } else {
       subjectId = id;
@@ -1659,19 +1684,26 @@ window.EDARA_CONFIG = {
     const rows = await DB.mistakes();
     const due = rows.filter(r => !r.due_at || new Date(r.due_at) <= new Date());
     const byChapter = {};
+    const chapterCache = {};
     for (const r of due) {
-      const qid = r.question_id;
-      const cid = qid.split('-q')[0];
-      (byChapter[cid] = byChapter[cid] || []).push(qid);
+      let ch = chapterCache[r.question_id];
+      if (ch === undefined) {
+        const q = await DB.questionById(r.question_id).catch(() => null);
+        ch = q ? q.chapter_id : null;
+        chapterCache[r.question_id] = ch;
+      }
+      const cid = ch || String(r.question_id).split('-q')[0];
+      (byChapter[cid] = byChapter[cid] || []).push(r.question_id);
     }
     const items = [];
+    const subs = await DB.subjects();
     for (const cid of Object.keys(byChapter)) {
-      const sid = cid.replace(/-\d+$/, '');
-      const subs = await DB.subjects();
+      let ch = null;
+      const rc = await DB.resolveChapter(cid).catch(() => null);
+      if (rc) ch = rc.chapter;
+      const sid = rc ? rc.subjectId : cid.replace(/-\d+$/, '');
       const s = subs.find(x => x.id === sid) || {};
-      const chs = await DB.chapters(sid);
-      const ch = chs.find(c => c.id === cid) || {};
-      items.push({ cid, sid, name: s.name || '', title: ch.title || '', n: byChapter[cid].length });
+      items.push({ cid, sid, name: s.name || '', title: (ch && ch.title) || '', n: byChapter[cid].length });
     }
     return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/exams">' + I.chev + '</a><b style="font-size:16px">مراجعة الأخطاء</b><span class="chip amber">' + ar(due.length) + '</span></div>' +
       '<div class="pad"><div class="callout blue" style="margin-bottom:14px"><div class="h">إزاي بتشتغل؟</div>أي سؤال بتغلط فيه بيتحفظ لوحده، ويجيلك تاني بعد يوم. لو جاوبته صح مرتين يخرج من القائمة.</div>' +
@@ -1686,11 +1718,12 @@ window.EDARA_CONFIG = {
     document.querySelectorAll('[data-retry]').forEach(b => b.addEventListener('click', async () => {
       const cid = b.dataset.retry;
       const rows = await DB.mistakes();
-      const ids = new Set(rows.filter(r => !r.due_at || new Date(r.due_at) <= new Date()).map(r => r.question_id).filter(q => q.startsWith(cid + '-q')));
       const all = await DB.questions(cid);
-      const qs = all.filter(q => ids.has(q.id));
+      const dueIds = new Set(rows.filter(r => !r.due_at || new Date(r.due_at) <= new Date()).map(r => r.question_id));
+      const qs = all.filter(q => dueIds.has(q.id));
       if (!qs.length) return U.toast('مفيش أسئلة مستحقة');
-      S.quiz = { kind: 'retry', subjectId: cid.replace(/-\d+$/, ''), chapterId: cid, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec: 0 };
+      const rc2 = await DB.resolveChapter(cid).catch(() => null);
+      S.quiz = { kind: 'retry', subjectId: rc2 ? rc2.subjectId : cid.replace(/-\d+$/, ''), chapterId: cid, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec: 0 };
       location.hash = '#/quiz/' + cid;
     }));
   };
@@ -2263,8 +2296,7 @@ window.EDARA_CONFIG = {
     }));
     const nx = document.getElementById('nextSec'), pv = document.getElementById('prevSec');
     if (nx) nx.addEventListener('click', async () => {
-      const chs = await DB.chapters(id.replace(/-\d+$/, ''));
-      const ch = chs.find(x => x.id === id); if (!ch) return;
+      const ch = await DB.chapterById(id).catch(() => null); if (!ch) return;
       const total = (ch.explain || []).length;
       const cur = (S.reader && S.reader.chapterId === id) ? S.reader.index : 0;
       if (cur >= total - 1) { location.hash = '#/chapter/' + id + '/questions'; return; }
