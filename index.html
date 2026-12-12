@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="1eb7e4 2026-12-13 01:49">
+<meta name="edara-build" content="228154 2026-12-13 01:52">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -296,8 +296,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '1eb7e4',
-  buildTime: '2026-12-13 01:49'
+  build: '228154',
+  buildTime: '2026-12-13 01:52'
 };
 
 ;
@@ -328,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=5206a18b72', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=00d8388b7f', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -2586,8 +2586,16 @@ window.EDARA_CONFIG = {
       if (a === 'subjects') { html = await V.subjects(); render(html); return; }
       if (a === 'subject' && b) { html = await V.subject(b); render(html); return; }
       if (a === 'chapter' && b) { html = await V.chapter(b, c); render(html); bindChapter(b, c); return; }
-      if (a === 'quiz' && b) { if (!S.quiz) { await V.startQuiz('chapter', b); if (!S.quiz) return; } html = V.quiz(); render(html); V.bindQuiz(); return; }
-      if (a === 'exam' && b) { if (!S.quiz) { await V.startQuiz('exam', b); if (!S.quiz) return; } html = V.quiz(); render(html); V.bindQuiz(); return; }
+      if (a === 'quiz' && b) {
+        if (S.quiz && (S.quiz.kind !== 'chapter' || S.quiz.chapterId !== b)) S.quiz = null;
+        if (!S.quiz) { await V.startQuiz('chapter', b); if (!S.quiz) return; }
+        html = V.quiz(); render(html); V.bindQuiz(); return;
+      }
+      if (a === 'exam' && b) {
+        if (S.quiz && (S.quiz.kind !== 'exam' || S.quiz.subjectId !== b)) S.quiz = null;
+        if (!S.quiz) { await V.startQuiz('exam', b); if (!S.quiz) return; }
+        html = V.quiz(); render(html); V.bindQuiz(); return;
+      }
       if (a === 'result' && b) { html = await V.result(b); render(html); return; }
       if (a === 'progress') { html = await V.progress(); render(html); return; }
       if (a === 'exams') { html = await V.exams(); render(html); return; }
