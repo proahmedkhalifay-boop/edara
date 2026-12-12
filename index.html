@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=afc3c10640', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=85c06abd4a', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -1782,7 +1782,9 @@ window.EDARA_CONFIG = {
     const attempts = await DB.allAttempts().catch(() => []);
     let qn = 0;
     for (const s of subs) qn += (await DB.subjectQuestions(s.id)).length;
+    const pendingRows = students.filter(x => x.role !== 'owner' && x.status && x.status !== 'approved');
     const tiles = [[subs.length, 'مواد'], [students.filter(x => x.role !== 'owner').length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
+    const pendingBlock = pendingRows.length ? ('<a class="card" href="#/owner/users" style="display:block;margin-top:14px;background:#fff8e8;border:1px solid #f3e2b8"><div class="row between"><b style="font-size:14px">' + ar(pendingRows.length) + ' طلب تسجيل في الانتظار</b><span class="chip amber">موافقة مطلوبة</span></div><div class="small" style="margin-top:8px;line-height:1.9">' + pendingRows.slice(0, 5).map(r => esc(r.name || 'بدون اسم') + ' — ' + esc(r.email || '')).join('<br>') + '</div><div class="small" style="margin-top:8px;color:#4f46e5;font-weight:700">افتح المستخدمين للموافقة أو الرفض</div></a>') : '';
     const menu = [
       ['#/owner/users', 'المستخدمون والموافقات', I.users],
       ['#/owner/students', 'الطلاب والاشتراكات', I.users],
@@ -1793,6 +1795,7 @@ window.EDARA_CONFIG = {
     ];
     return wrap(
       '<div class="tiles">' + tiles.map(([n, l]) => '<div class="tile"><div class="n">' + ar(n) + '</div><div class="l">' + l + '</div></div>').join('') + '</div>' +
+      pendingBlock +
       '<div class="rows" style="margin-top:14px">' + menu.map(([h, t, ic]) =>
         '<a class="lrow" href="' + h + '"><span class="ic">' + ic + '</span><div class="tx"><div class="a">' + t + '</div></div><span class="chev">' + I.chev + '</span></a>').join('') + '</div>' +
       '<div class="card" style="margin-top:14px"><div class="row between"><b style="font-size:13.5px">حالة النظام</b><span class="chip ' + (DB.mode === 'cloud' ? 'green' : 'amber') + '">' + (DB.mode === 'cloud' ? 'متصل' : 'وضع تجربة') + '</span></div>' +
@@ -2212,9 +2215,16 @@ window.EDARA_CONFIG = {
       const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending');
       if (!isPublic && !S.user) { location.hash = '#/login'; return; }
       let html = '';
-      const st = S.profile && S.profile.status;
+      let st = S.profile && S.profile.status;
       if (!isPublic && S.profile && S.profile.role !== 'owner' && st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
-      if (!isPublic && !S.subjects.length) await loadStudentData();
+      if (!isPublic && !S.subjects.length) {
+        await loadStudentData();
+        if (!S.subjects.length && S.profile && S.profile.role !== 'owner') {
+          const fresh = await DB.profile().catch(() => null);
+          if (fresh) { S.profile = fresh; st = fresh.status; }
+          if (st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
+        }
+      }
 
       if (a === 'login') { html = V.login(); render(html, true); V.bindLogin(); return; }
       if (a === 'register') { html = V.register(); render(html, true); V.bindRegister(); return; }
