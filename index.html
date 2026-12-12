@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=8836877ad2', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=cc2c6b7834', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -383,9 +383,9 @@ window.EDARA_CONFIG = {
     async profile() {
       const { data: s } = await sb.auth.getUser();
       if (!s || !s.user) return null;
-      const { data, error } = await sb.from('profiles').select('id,name,role').eq('id', s.user.id).maybeSingle();
+      const { data, error } = await sb.from('profiles').select('id,name,role,status').eq('id', s.user.id).maybeSingle();
       if (error) throw error;
-      return data || { id: s.user.id, name: '', role: 'student' };
+      return data || { id: s.user.id, name: '', role: 'student', status: 'pending' };
     },
     async signIn(email, password, remember) {
       const keep = remember !== false;
@@ -539,10 +539,25 @@ window.EDARA_CONFIG = {
     /* ---------------- owner ---------------- */
     async students() {
       if (cloud) {
-        const { data, error } = await sb.from('profiles').select('id,name,role,created_at').order('created_at', { ascending: false });
+        const { data, error } = await sb.from('profiles').select('id,name,role,status,created_at').order('created_at', { ascending: false });
         if (error) throw error; return data || [];
       }
-      return demo().users.map(u => ({ id: u.id, name: u.name, role: u.role, created_at: u.created_at, email: u.email }));
+      return demo().users.map(u => ({ id: u.id, name: u.name, role: u.role, status: u.status || 'approved', created_at: u.created_at, email: u.email }));
+    },
+    async listUsers() {
+      if (!cloud) return demo().users.map(u => ({ id: u.id, email: u.email, name: u.name, role: u.role, status: u.status || 'approved', created_at: u.created_at }));
+      const { data, error } = await sb.rpc('owner_list_users');
+      if (error) throw error; return data || [];
+    },
+    async setUserStatus(id, status) {
+      if (!cloud) { const d = demo(); const u = d.users.find(x => x.id === id); if (u) { u.status = status; localStorage.setItem('edara_demo_v1', JSON.stringify(d)); } return; }
+      const { error } = await sb.rpc('owner_set_status', { target: id, new_status: status });
+      if (error) throw error;
+    },
+    async deleteUserByEmail(email) {
+      if (!cloud) throw new Error('حذف الحساب بيشتغل بعد ربط قاعدة البيانات');
+      const { error } = await sb.rpc('owner_delete_user', { target_email: email });
+      if (error) throw error;
     },
     async allAttempts() {
       if (cloud) {
@@ -1373,6 +1388,40 @@ window.EDARA_CONFIG = {
   const { DB } = window.Edara;
   const V = window.EdaraViews;
 
+  /* ---------------- في انتظار موافقة المالك ---------------- */
+  V.pending = function () {
+    const name = (S.profile && S.profile.name) || '';
+    return '<div class="page nonav" style="padding-bottom:0">' +
+      '<div class="hero" style="padding-bottom:0"><div class="hero-in">' +
+      '<div class="hero-top"><span class="small" style="color:rgba(255,255,255,.8)">' + ar(window.Edara.CFG.version) + '</span><span class="small" style="color:rgba(255,255,255,.8)">' + window.Edara.CFG.year + '</span></div>' +
+      '<div style="display:flex;justify-content:flex-start"><div class="logo-tile">إ.م</div></div>' +
+      '<h1 style="margin-top:14px">حسابك في انتظار الموافقة</h1>' +
+      '<p>أهلاً' + (name ? ' ' + esc(name.split(' ')[0]) : '') + ' — حسابك اتسجل، وباقي موافقة صاحب المنصة عشان تدخل المواد.</p>' +
+      '</div></div>' +
+      '<div class="sheet">' +
+      '<div class="card" style="margin-top:6px"><div class="row" style="gap:10px;align-items:flex-start">' +
+      '<span class="ic" style="width:38px;height:38px;border-radius:12px;background:#eef0ff;color:#4f46e5;display:flex;align-items:center;justify-content:center">' + I.clock + '</span>' +
+      '<div><div style="font-weight:800">الطلب وصل</div><div class="small muted" style="margin-top:4px;line-height:1.8">صاحب المنصة بيشوف الطلبات وبيوافق عليها. أول ما يوافق، اضغط «تحقق من الموافقة» وهتفتح لك المواد كلها.</div></div></div></div>' +
+      '<button class="btn btn-primary" id="checkApproval" style="margin-top:14px">تحقق من الموافقة</button>' +
+      '<button class="btn btn-outline" id="pendingOut" style="margin-top:10px">' + I.logout + ' خروج</button>' +
+      '<div class="center small muted" style="margin-top:16px"><a href="#/about">عن التطبيق</a></div>' +
+      '</div></div>';
+  };
+  V.bindPending = function () {
+    const b = document.getElementById('checkApproval');
+    if (b) b.addEventListener('click', async () => {
+      b.disabled = true; b.textContent = 'بنتحقق...';
+      try {
+        const s = await DB.session();
+        if (s && s.profile) { S.profile = s.profile; }
+        if (S.profile && S.profile.status === 'approved') { U.toast('تمت الموافقة، أهلاً بيك'); location.hash = '#/'; }
+        else { U.toast('لسه في انتظار موافقة صاحب المنصة'); b.disabled = false; b.textContent = 'تحقق من الموافقة'; }
+      } catch (e) { U.toast(e.message); b.disabled = false; b.textContent = 'تحقق من الموافقة'; }
+    });
+    const o = document.getElementById('pendingOut');
+    if (o) o.addEventListener('click', async () => { await DB.signOut(); S.user = null; S.profile = null; location.hash = '#/login'; });
+  };
+
   /* ---------------- زر التثبيت ---------------- */
   function installRow() {
     const ins = window.EdaraInstall;
@@ -1735,6 +1784,7 @@ window.EDARA_CONFIG = {
     for (const s of subs) qn += (await DB.subjectQuestions(s.id)).length;
     const tiles = [[subs.length, 'مواد'], [students.filter(x => x.role !== 'owner').length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
     const menu = [
+      ['#/owner/users', 'المستخدمون والموافقات', I.users],
       ['#/owner/students', 'الطلاب والاشتراكات', I.users],
       ['#/owner/subjects', 'المواد والدكاترة', I.layers],
       ['#/owner/questions', 'بنك الأسئلة', I.edit],
@@ -2033,6 +2083,55 @@ window.EDARA_CONFIG = {
     return '';
   };
 
+  /* ---------------- المستخدمون: الموافقة والحذف ---------------- */
+  A.users = async function () {
+    const rows = await DB.listUsers().catch(() => []);
+    const pending = rows.filter(r => r.status === 'pending');
+    const approved = rows.filter(r => r.status === 'approved');
+    const students = rows.filter(r => r.role !== 'owner');
+    const chip = st => st === 'approved' ? '<span class="chip green">مقبول</span>' : st === 'rejected' ? '<span class="chip gray">مرفوض</span>' : '<span class="chip amber">في الانتظار</span>';
+    const row = r => '<div class="card" style="margin-bottom:10px"><div class="row between"><div><div style="font-weight:800;font-size:13.5px">' + esc(r.name || 'بدون اسم') + '</div>' +
+      '<div class="small muted" style="margin-top:2px">' + esc(r.email || '') + '</div>' +
+      '<div class="small muted" style="margin-top:2px">' + (r.role === 'owner' ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div></div>' + chip(r.status) + '</div>' +
+      (r.role === 'owner' ? '' :
+        '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
+        (r.status !== 'approved' ? '<button class="btn btn-primary btn-sm" data-approve="' + r.id + '">موافقة</button>' : '') +
+        (r.status !== 'rejected' ? '<button class="btn btn-outline btn-sm" data-reject="' + r.id + '">رفض</button>' : '') +
+        '<button class="btn btn-danger btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '">حذف الحساب</button>' +
+        '</div>') + '</div>';
+    return A.wrap(
+      '<div class="tiles"><div class="tile"><div class="n">' + ar(students.length) + '</div><div class="l">مستخدم مسجل</div></div>' +
+      '<div class="tile"><div class="n">' + ar(pending.length) + '</div><div class="l">في الانتظار</div></div>' +
+      '<div class="tile"><div class="n">' + ar(approved.filter(r => r.role !== 'owner').length) + '</div><div class="l">مقبول</div></div></div>' +
+      (pending.length ? '<div class="section-title"><h2>طلبات في الانتظار (' + ar(pending.length) + ')</h2></div><div>' + pending.map(row).join('') + '</div>' : '') +
+      '<div class="section-title"><h2>كل المستخدمين (' + ar(rows.length) + ')</h2></div>' +
+      (rows.length ? rows.map(row).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>لسه مفيش مستخدمين</div></div>') +
+      '<div class="callout amber" style="margin-top:14px"><div class="h">قبل الحذف</div>حذف حساب بيشيل معاه كل نتايج الطالب وتقدمه وأسئلته المعلّمة. مش بيترجع.</div>' +
+      '<a class="btn btn-outline" href="#/owner/dashboard" style="margin-top:14px">رجوع للوحة</a>',
+      'المستخدمون والموافقات');
+  };
+  A.bindUsers = function () {
+    document.querySelectorAll('[data-approve]').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { await DB.setUserStatus(b.dataset.approve, 'approved'); U.toast('تمت الموافقة'); U.route(); }
+      catch (e) { U.toast(e.message); b.disabled = false; }
+    }));
+    document.querySelectorAll('[data-reject]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('ترفض طلب الحساب ده؟ مش هيقدر يدخل المواد.')) return;
+      b.disabled = true;
+      try { await DB.setUserStatus(b.dataset.reject, 'rejected'); U.toast('تم الرفض'); U.route(); }
+      catch (e) { U.toast(e.message); b.disabled = false; }
+    }));
+    document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+      const email = b.dataset.del, name = b.dataset.name || '';
+      const msg = 'حذف حساب ' + (name ? name + ' ' : '') + '(' + email + ') نهائيًا؟\n\nهيتشال معاه: كل نتايج الاختبارات، التقدم في الفصول، الأسئلة المعلّمة، ومراجعة الأخطاء. الخطوة دي مش بترجع.';
+      if (!confirm(msg)) return;
+      b.disabled = true;
+      try { await DB.deleteUserByEmail(email); U.toast('اتحذف الحساب'); U.route(); }
+      catch (e) { U.toast(e.message); b.disabled = false; }
+    }));
+  };
+
   A.route = async function (parts) {
     const render = U.render;
     const a = parts[0] || '', b = parts[1] || '', c = parts[2] || '';
@@ -2042,6 +2141,7 @@ window.EDARA_CONFIG = {
       if (!isOwner) { render(A.login(), true); A.bindLogin(); return; }
       if (a === 'dashboard') { render(await A.dashboard()); return; }
       if (a === 'students') { render(await A.students()); return; }
+      if (a === 'users') { render(await A.users()); A.bindUsers(); return; }
       if (a === 'results') { render(await A.results()); return; }
       if (a === 'subjects') { render(await A.subjects()); return; }
       if (a === 'subject') { render(await A.subjectEdit(b)); return; }
@@ -2086,14 +2186,17 @@ window.EDARA_CONFIG = {
         const s = await DB.session();
         if (s) { S.user = s.user; S.profile = s.profile; }
       }
-      const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about');
+      const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending');
       if (!isPublic && !S.user) { location.hash = '#/login'; return; }
+      const st = S.profile && S.profile.status;
+      if (!isPublic && S.profile && S.profile.role !== 'owner' && st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
       if (!isPublic && !S.subjects.length) await loadStudentData();
 
       let html = '';
       if (a === 'login') { html = V.login(); render(html, true); V.bindLogin(); return; }
       if (a === 'register') { html = V.register(); render(html, true); V.bindRegister(); return; }
       if (a === 'about') { html = V.about(); render(html, true); V.bindAbout(); return; }
+      if (a === 'pending') { html = V.pending(); render(html, true); V.bindPending(); return; }
       if (a === 'owner') { window.EdaraAdmin.route(parts.slice(1)); return; }
 
       if (a === '') { html = await V.home(); render(html); return; }
