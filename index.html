@@ -319,7 +319,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=99d0ab5374', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=a42fbb4c18', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -780,21 +780,31 @@ window.EDARA_CONFIG = {
     d.mistakes = Object.values(byQ); wr(d);
   };
 
+  let SEARCH_CACHE = null;
   DB.searchIndex = async function () {
+    if (SEARCH_CACHE) return SEARCH_CACHE;
+    try {
+      const raw = sessionStorage.getItem('edara_search_idx_v1');
+      if (raw) { SEARCH_CACHE = JSON.parse(raw); return SEARCH_CACHE; }
+    } catch (e) { }
     const subs = await DB.subjects();
     const out = [];
-    for (const s of subs) {
+    const chapterLists = await Promise.all(subs.map(s => DB.chapters(s.id).catch(() => [])));
+    const qLists = await Promise.all(chapterLists.map(list => Promise.all(list.map(c => DB.questions(c.id).catch(() => [])))));
+    for (const [si, s] of subs.entries()) {
       out.push({ kind: 'subject', subjectId: s.id, subjectName: s.name, title: s.name, text: s.doctor, href: '#/subject/' + s.id });
-      const chs = await DB.chapters(s.id);
-      for (const c of chs) {
+      const chs = chapterLists[si];
+      for (const [ci, c] of chs.entries()) {
         const body = (c.explain || []).map(x => (x.heading || '') + ' ' + (x.paragraphs || []).join(' ') + ' ' + (x.key_idea || '')).join(' ');
         out.push({ kind: 'chapter', subjectId: s.id, subjectName: s.name, chapterId: c.id, title: c.title, text: body, href: '#/chapter/' + c.id });
         const pts = (c.points || []).map(p => (p.title || '') + ' ' + (p.body || '')).join(' ');
         if (pts) out.push({ kind: 'point', subjectId: s.id, subjectName: s.name, chapterId: c.id, title: 'أهم نقاط ' + c.title, text: pts, href: '#/chapter/' + c.id + '/points' });
-        const qs = await DB.questions(c.id);
+        const qs = qLists[si][ci] || [];
         for (const q of qs) out.push({ kind: 'question', subjectId: s.id, subjectName: s.name, chapterId: c.id, title: q.prompt, text: (q.options || []).join(' '), href: '#/chapter/' + c.id + '/questions' });
       }
     }
+    SEARCH_CACHE = out;
+    try { sessionStorage.setItem('edara_search_idx_v1', JSON.stringify(out)); } catch (e) { }
     return out;
   };
 })();
@@ -2367,4 +2377,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-  </html>
+                                 </html>
