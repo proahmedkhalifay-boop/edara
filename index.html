@@ -318,7 +318,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=d95886784d', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=bd6b4b4bed', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -713,8 +713,16 @@ window.EDARA_CONFIG = {
     async chapterById(id) {
       if (cloud) {
         if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(id))) return null;
-        const { data, error } = await sb.from('chapters').select('*').eq('id', id).maybeSingle();
-        if (error) return null; return data;
+        if (CC && CC.chapters) {
+          for (const k of Object.keys(CC.chapters)) {
+            const hit = (CC.chapters[k] || []).find(c => c.id === id);
+            if (hit) return hit;
+          }
+        }
+        try {
+          const { data, error } = await sb.from('chapters').select('*').eq('id', id).maybeSingle();
+          if (error) return null; return data;
+        } catch (e) { return null; }
       }
       const chs = await this.chapters(id.replace(/-\d+$/, ''));
       return chs.find(c => c.id === id) || null;
@@ -1346,13 +1354,11 @@ window.EDARA_CONFIG = {
 
   /* ---------------- صفحة الفصل ---------------- */
   V.chapter = async function (id, tab) {
-    let sid = id.replace(/-\d+$/, '');
+    let rc = await DB.resolveChapter(id).catch(() => null);
+    let sid = rc ? rc.subjectId : id.replace(/-\d+$/, '');
+    let ch = rc ? rc.chapter : null;
     let chs = await DB.chapters(sid).catch(() => []);
-    let ch = chs.find(c => c.id === id);
-    if (!ch) {
-      const rc = await DB.resolveChapter(id).catch(() => null);
-      if (rc) { sid = rc.subjectId; chs = await DB.chapters(sid); ch = chs.find(c => c.id === id) || rc.chapter; }
-    }
+    if (!ch) ch = chs.find(c => c.id === id);
     const s = S.subjects.find(x => x.id === sid);
     if (!ch) { S.quiz = null; S.reader = null; return goneScreen('chapter'); }
     const idx = chs.findIndex(c => c.id === id);
@@ -2539,4 +2545,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-</html>
+                                 </html>
