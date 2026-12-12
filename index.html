@@ -278,11 +278,11 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
    بعد إنشاء مشروع Supabase: ضع Project URL و anon key هنا.
    لو الخانتين فاضيتين، التطبيق يشتغل في وضع تجربة محلي على نفس الجهاز. */
 window.EDARA_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://yhwwjyihmicupqpwnwxe.supabase.co',
+  supabaseAnonKey: 'sb_publishable_TqTc3dj5AjjLsDhWV7dUrA_rxjKo7F2',
   appName: 'إدارة مدرسية',
   year: '٢٠٢٦ / ٢٠٢٧',
-  version: '١.٠'
+  version: '١.١'
 };
 
 ;
@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=d12bc8dab5', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=27fb4e690b', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -2160,4 +2160,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-                                 </html>
+    </html>
