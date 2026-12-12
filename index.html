@@ -320,7 +320,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=574355ef1e', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=a15c2e6eaf', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -461,7 +461,30 @@ window.EDARA_CONFIG = {
       }
       return demoSubjects();
     },
-    contentCached() { return !!(CC && CC.subjects); },
+    contentCached() { return !!(CC && CC.subjects && CC.chapters && CC.questions && Object.keys(CC.questions).length); },
+    async warmContent() {
+      if (!cloud) return { ok: false };
+      if (this.contentCached()) return { ok: true, fromCache: true };
+      const [subsRes, chsRes] = await Promise.all([
+        sb.from('subjects').select('*').order('sort'),
+        sb.from('chapters').select('*').order('number')
+      ]);
+      if (subsRes.error) throw subsRes.error;
+      if (chsRes.error) throw chsRes.error;
+      let qs = [];
+      for (let from = 0; from < 20000; from += 1000) {
+        const { data, error } = await sb.from('questions').select('*').order('sort').range(from, from + 999);
+        if (error) throw error;
+        qs = qs.concat(data || []);
+        if (!data || data.length < 1000) break;
+      }
+      const chapters = {}, questions = {};
+      (chsRes.data || []).forEach(c => { (chapters[c.subject_id] = chapters[c.subject_id] || []).push(c); });
+      qs.forEach(q => { (questions[q.chapter_id] = questions[q.chapter_id] || []).push(q); });
+      CC = { v: cacheVersion(), subjects: subsRes.data || [], chapters, questions };
+      cacheSave();
+      return { ok: true, subjects: CC.subjects.length, chapters: (chsRes.data || []).length, questions: qs.length };
+    },
     async prefetchAll(onProgress) {
       if (!cloud) return { ok: false };
       const subs = await this.subjects();
@@ -2310,7 +2333,7 @@ window.EDARA_CONFIG = {
 
   let prefetched = false;
   function schedulePrefetch() {
-    if (prefetched || DB.mode !== 'cloud') return;
+    if (true) return; // المحتوى بقى بيتحمّل مرة واحدة في warmContent
     prefetched = true;
     const run = () => { DB.prefetchAll().catch(() => { }); };
     if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 });
@@ -2318,6 +2341,7 @@ window.EDARA_CONFIG = {
   }
 
   async function loadStudentData() {
+    await DB.warmContent().catch(() => { });
     S.subjects = await DB.subjects();
     S.progress = await DB.progress();
     S.attempts = await DB.attempts();
@@ -2434,4 +2458,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-  </html>
+                                 </html>
