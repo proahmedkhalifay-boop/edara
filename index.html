@@ -288,7 +288,8 @@ window.EDARA_CONFIG = {
   supabaseAnonKey: 'sb_publishable_TqTc3dj5AjjLsDhWV7dUrA_rxjKo7F2',
   appName: 'إدارة مدرسية',
   year: '٢٠٢٦ / ٢٠٢٧',
-  version: '١.١'
+  version: '١.١',
+  contentVersion: '2026-12-13a'
 };
 
 ;
@@ -319,7 +320,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=a42fbb4c18', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=574355ef1e', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -358,6 +359,22 @@ window.EDARA_CONFIG = {
     return out;
   }
   const subjectId_of = cid => cid.replace(/-\d+$/, '');
+
+  /* ---------- كاش المحتوى: يخلي التنقل فوري ويشتغل أوفلاين ---------- */
+  const CACHE_KEY = 'edara_content_v1';
+  function cacheVersion() { return (window.Edara && window.Edara.CFG && window.Edara.CFG.contentVersion) || 'v1'; }
+  function cacheLoad() {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!d || d.v !== cacheVersion() || !d.subjects) return null;
+      d.chapters = d.chapters || {}; d.questions = d.questions || {};
+      return d;
+    } catch (e) { return null; }
+  }
+  let CC = cacheLoad();
+  function cacheSave() { try { localStorage.setItem(CACHE_KEY, JSON.stringify(CC)); } catch (e) { } }
 
   const DB = {
     mode: cloud ? 'cloud' : 'demo',
@@ -435,23 +452,49 @@ window.EDARA_CONFIG = {
     /* ---------------- content ---------------- */
     async subjects() {
       if (cloud) {
+        if (CC && CC.subjects) return CC.subjects;
         const { data, error } = await sb.from('subjects').select('*').order('sort');
-        if (error) throw error; return data || [];
+        if (error) throw error;
+        CC = CC || { v: cacheVersion(), chapters: {}, questions: {} };
+        CC.subjects = data || []; cacheSave();
+        return CC.subjects;
       }
       return demoSubjects();
+    },
+    contentCached() { return !!(CC && CC.subjects); },
+    async prefetchAll(onProgress) {
+      if (!cloud) return { ok: false };
+      const subs = await this.subjects();
+      let done = 0;
+      const total = subs.length;
+      for (const s of subs) {
+        const chs = await this.chapters(s.id);
+        await Promise.all(chs.map(c => this.questions(c.id).catch(() => [])));
+        done++; if (onProgress) onProgress(done, total);
+      }
+      cacheSave();
+      return { ok: true, subjects: subs.length };
     },
     async chapters(subjectId) {
       if (cloud) {
         if (!subjectId || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(subjectId))) return [];
+        if (CC && CC.chapters && CC.chapters[subjectId]) return CC.chapters[subjectId];
         const { data, error } = await sb.from('chapters').select('*').eq('subject_id', subjectId).order('number');
-        if (error) return []; return data || [];
+        if (error) return [];
+        CC = CC || { v: cacheVersion(), chapters: {}, questions: {} };
+        CC.chapters[subjectId] = data || []; cacheSave();
+        return CC.chapters[subjectId];
       }
       return demoChapters(subjectId);
     },
     async questions(chapterId) {
       if (cloud) {
+        if (CC && CC.questions && CC.questions[chapterId]) return CC.questions[chapterId];
         const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('sort');
-        if (error) throw error; return data || [];
+        if (error) throw error;
+        CC = CC || { v: cacheVersion(), chapters: {}, questions: {} };
+        CC.questions[chapterId] = data || []; cacheSave();
+        return CC.questions[chapterId];
       }
       return demoQuestions(chapterId);
     },
@@ -460,6 +503,11 @@ window.EDARA_CONFIG = {
         const chs = await this.chapters(subjectId);
         const ids = chs.map(c => c.id);
         if (!ids.length) return [];
+        if (CC && CC.questions && ids.every(id => CC.questions[id])) {
+          const out = [];
+          ids.forEach(id => out.push(...CC.questions[id]));
+          return out;
+        }
         const { data, error } = await sb.from('questions').select('*').in('chapter_id', ids).order('sort');
         if (error) throw error; return data || [];
       }
@@ -2260,6 +2308,15 @@ window.EDARA_CONFIG = {
   const { DB } = window.Edara;
   const V = window.EdaraViews;
 
+  let prefetched = false;
+  function schedulePrefetch() {
+    if (prefetched || DB.mode !== 'cloud') return;
+    prefetched = true;
+    const run = () => { DB.prefetchAll().catch(() => { }); };
+    if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 });
+    else setTimeout(run, 1500);
+  }
+
   async function loadStudentData() {
     S.subjects = await DB.subjects();
     S.progress = await DB.progress();
@@ -2301,7 +2358,7 @@ window.EDARA_CONFIG = {
       if (a === 'pending') { html = V.pending(); render(html, true); V.bindPending(); return; }
       if (a === 'owner') { window.EdaraAdmin.route(parts.slice(1)); return; }
 
-      if (a === '') { html = await V.home(); render(html); return; }
+      if (a === '') { html = await V.home(); render(html); schedulePrefetch(); return; }
       if (a === 'subjects') { html = await V.subjects(); render(html); return; }
       if (a === 'subject' && b) { html = await V.subject(b); render(html); return; }
       if (a === 'chapter' && b) { html = await V.chapter(b, c); render(html); bindChapter(b, c); return; }
@@ -2377,4 +2434,4 @@ window.EDARA_CONFIG = {
 
 </script>
 </body>
-                                 </html>
+  </html>
