@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="40b283 13/12 01:56">
+<meta name="edara-build" content="18339a 13/12 01:59">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -296,8 +296,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '40b283',
-  buildTime: '13/12 01:56'
+  build: '18339a',
+  buildTime: '13/12 01:59'
 };
 
 ;
@@ -328,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=651f37e364', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=cb20e5deab', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -406,6 +406,16 @@ window.EDARA_CONFIG = {
   function opsSave(list) { try { localStorage.setItem(OPS_KEY, JSON.stringify(list)); } catch (e) { } }
   function queueOp(op) { const l = opsLoad(); l.push(op); opsSave(l); }
   const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+  /* بعد ما المحاولة توصل للسيرفر، بنشيل نسختها المحلية عشان ماتظهرش مرتين */
+  function dropLocalAttempt(localId) {
+    if (!localId) return;
+    try {
+      const list = JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]');
+      localStorage.setItem('edara_attempts_v1', JSON.stringify(list.filter(x => x.id !== localId)));
+    } catch (e) { }
+  }
+  /* تنظيف الكاش القديم (كان بلوك واحد كبير) بعد تقسيمه */
+  try { localStorage.removeItem('edara_content_v1'); } catch (e) { }
 
   const DB = {
     mode: cloud ? 'cloud' : 'demo',
@@ -420,7 +430,7 @@ window.EDARA_CONFIG = {
         try {
           if (op.t === 'progress') await this._setProgressRemote(op.chapterId, op.percent);
           else if (op.t === 'flag') await this._toggleFlagRemote(op.questionId, op.on);
-          else if (op.t === 'attempt') await this._saveAttemptRemote(op.row);
+          else if (op.t === 'attempt') { await this._saveAttemptRemote(op.row); dropLocalAttempt(op.localId); }
           done++;
         } catch (e) { left.push(op); }
       }
@@ -694,7 +704,7 @@ window.EDARA_CONFIG = {
         try { return await this._saveAttemptRemote(a); }
         catch (e) {
           const local = Object.assign({ id: 'local-' + Date.now(), created_at: new Date().toISOString(), _pending: true }, a);
-          queueOp({ t: 'attempt', row: a });
+          queueOp({ t: 'attempt', row: a, localId: local.id });
           try {
             const list = JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]');
             list.unshift(local); localStorage.setItem('edara_attempts_v1', JSON.stringify(list.slice(0, 200)));
@@ -1073,7 +1083,7 @@ window.EDARA_CONFIG = {
         }
       } catch (e) { }
       try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) { }
-      try { Object.keys(localStorage).forEach(k => { if (k.indexOf('edara_c_') === 0) localStorage.removeItem(k); }); } catch (e) { }
+      try { Object.keys(localStorage).forEach(k => { if (k.indexOf('edara_c_') === 0 || k === 'edara_content_v1') localStorage.removeItem(k); }); } catch (e) { }
       try { sessionStorage.clear(); } catch (e) { }
       location.replace(location.pathname + '?v=' + Date.now());
     }
