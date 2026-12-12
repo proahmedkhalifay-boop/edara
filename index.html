@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=56b6b58cdc', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=269b2efac2', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -436,8 +436,9 @@ window.EDARA_CONFIG = {
     },
     async chapters(subjectId) {
       if (cloud) {
+        if (!subjectId || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(subjectId))) return [];
         const { data, error } = await sb.from('chapters').select('*').eq('subject_id', subjectId).order('number');
-        if (error) throw error; return data || [];
+        if (error) return []; return data || [];
       }
       return demoChapters(subjectId);
     },
@@ -580,8 +581,9 @@ window.EDARA_CONFIG = {
     },
     async chapterById(id) {
       if (cloud) {
+        if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(id))) return null;
         const { data, error } = await sb.from('chapters').select('*').eq('id', id).maybeSingle();
-        if (error) throw error; return data;
+        if (error) return null; return data;
       }
       const chs = await this.chapters(id.replace(/-\d+$/, ''));
       return chs.find(c => c.id === id) || null;
@@ -592,8 +594,9 @@ window.EDARA_CONFIG = {
     },
     async questionById(id) {
       if (cloud) {
+        if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(id))) return null;
         const { data, error } = await sb.from('questions').select('*').eq('id', id).maybeSingle();
-        if (error) throw error; return data;
+        if (error) return null; return data;
       }
       return null;
     },
@@ -1175,7 +1178,7 @@ window.EDARA_CONFIG = {
   /* ---------------- صفحة الفصل ---------------- */
   V.chapter = async function (id, tab) {
     let sid = id.replace(/-\d+$/, '');
-    let chs = await DB.chapters(sid);
+    let chs = await DB.chapters(sid).catch(() => []);
     let ch = chs.find(c => c.id === id);
     if (!ch) {
       const rc = await DB.resolveChapter(id).catch(() => null);
@@ -2297,7 +2300,7 @@ window.EDARA_CONFIG = {
       if (a === 'retry') { html = await V.retry(); render(html); V.bindRetry(); return; }
       location.hash = '#/';
     } catch (e) {
-      render('<div class="page nonav"><div class="empty"><div class="em">' + I.layers + '</div>' + U.esc(e.message || 'حصل خطأ') + '<br><br><a class="btn btn-outline" style="width:auto;display:inline-flex" href="#/">رجوع</a></div></div>');
+      render('<div class="page nonav" style="display:flex;align-items:center;justify-content:center;min-height:80vh"><div style="text-align:center;padding:0 18px;max-width:420px"><h2 style="font-size:19px">حصلت مشكلة في الصفحة دي</h2><div class="small muted" style="margin:8px 0 18px;line-height:1.9">جرّب ترجع للرئيسية وتفتحها تاني.</div><a class="btn btn-primary" href="#/">الرئيسية</a><a class="btn btn-outline" href="#/subjects" style="margin-top:10px">المواد كلها</a></div></div>');
     }
   }
 
