@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="90bf07 2026-12-13 01:54">
+<meta name="edara-build" content="40b283 13/12 01:56">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -296,8 +296,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '90bf07',
-  buildTime: '2026-12-13 01:54'
+  build: '40b283',
+  buildTime: '13/12 01:56'
 };
 
 ;
@@ -328,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=fcf7406981', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=651f37e364', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -1763,7 +1763,7 @@ window.EDARA_CONFIG = {
     const b = window.EdaraUpdate.build();
     return '<div class="lrow"><span class="ic">' + I.file + '</span><div class="tx"><div class="a">الإصدار</div>' +
       '<div class="b">' + ar(window.Edara.CFG.version) + ' — نسخة ' + esc(String(b.id)) + '</div>' +
-      '<div class="b small muted">آخر تحديث: ' + esc(String(b.time)) + '</div></div></div>';
+      '<div class="b small muted">آخر تحديث: <span dir="ltr" style="unicode-bidi:isolate">' + esc(String(b.time)) + '</span></div></div></div>';
   }
   function updateBtn(id) {
     return '<button class="btn btn-outline" id="' + id + '" style="margin-top:12px">' + I.download + ' تحديث التطبيق</button>' +
