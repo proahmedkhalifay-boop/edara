@@ -313,7 +313,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=cf41a33ed0', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=afc3c10640', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -1894,8 +1894,17 @@ window.EDARA_CONFIG = {
       });
       const d = document.getElementById('delSubj');
       if (d) d.addEventListener('click', async () => {
-        if (!confirm('حذف المادة بفصولها وأسئلتها؟')) return;
-        try { await DB.deleteSubject(id); U.toast('اتحذفت'); location.hash = '#/owner/subjects'; } catch (err) { U.toast(err.message); }
+        d.disabled = true;
+        try {
+          const chs = await DB.chapters(id);
+          let qn = 0;
+          for (const c of chs) qn += (await DB.questions(c.id)).length;
+          const msg = 'حذف المادة «' + (s.name || '') + '» نهائيًا؟\n\nهيتشال معاها:\n• ' + chs.length + ' فصل\n• ' + qn + ' سؤال\n• كل نتايج الطلبة وتقدمهم في المادة دي\n\nالخطوة دي مش بترجع.';
+          if (!confirm(msg)) { d.disabled = false; return; }
+          await DB.deleteSubject(id);
+          U.toast('اتحذفت المادة');
+          location.hash = '#/owner/subjects';
+        } catch (err) { U.toast(err.message); d.disabled = false; }
       });
     }, 0);
   };
@@ -1937,7 +1946,8 @@ window.EDARA_CONFIG = {
         '<div class="field"><label>العنوان</label><input data-p="' + i + '" data-k="title" value="' + esc(p.title || '') + '"></div>' +
         '<div class="field"><label>النص</label><textarea data-p="' + i + '" data-k="body" style="min-height:60px">' + esc(p.body || '') + '</textarea></div></div>').join('') +
       '<button class="btn btn-primary" type="submit" style="margin-top:12px">حفظ الفصل</button></form>' +
-      (isNew ? '' : '<a class="btn btn-outline" href="#/owner/questions/' + subjectId + '/' + id + '" style="margin-top:10px">إدارة أسئلة الفصل</a>'),
+      (isNew ? '' : '<a class="btn btn-outline" href="#/owner/questions/' + subjectId + '/' + id + '" style="margin-top:10px">إدارة أسئلة الفصل</a>' +
+        '<button class="btn btn-danger" id="delChap" style="margin-top:10px">حذف الفصل</button>'),
       isNew ? 'إضافة فصل' : 'تعديل فصل', '#/owner/subject/' + subjectId);
   }
 
@@ -1962,6 +1972,19 @@ window.EDARA_CONFIG = {
     if (addPoint) addPoint.addEventListener('click', () => { collect(); A.st.points.push({ title: '', body: '' }); A.route(); });
     U.root.querySelectorAll('[data-delsec]').forEach(b => b.addEventListener('click', () => { collect(); A.st.sections.splice(+b.dataset.delsec, 1); A.route(); }));
     U.root.querySelectorAll('[data-delpt]').forEach(b => b.addEventListener('click', () => { collect(); A.st.points.splice(+b.dataset.delpt, 1); A.route(); }));
+    const dc = document.getElementById('delChap');
+    if (dc) dc.addEventListener('click', async () => {
+      dc.disabled = true;
+      try {
+        const qs = await DB.questions(id);
+        const title = (A.st && A.st.sections && document.querySelector('input[name=title]')) ? document.querySelector('input[name=title]').value : '';
+        const msg = 'حذف الفصل «' + title + '» نهائيًا؟\n\nهيتشال معاه: ' + qs.length + ' سؤال، وكل تقدم الطلبة ونتايجهم في الفصل ده، والأسئلة المعلّمة والمراجعة المرتبطة بأسئلته.\n\nمش بترجع.';
+        if (!confirm(msg)) { dc.disabled = false; return; }
+        await DB.deleteChapter(id);
+        U.toast('اتحذف الفصل');
+        location.hash = '#/owner/subject/' + subjectId;
+      } catch (err) { U.toast(err.message); dc.disabled = false; }
+    });
     const f = document.getElementById('chForm');
     if (f) f.addEventListener('submit', async e => {
       e.preventDefault(); collect();
