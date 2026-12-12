@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="228154 2026-12-13 01:52">
+<meta name="edara-build" content="90bf07 2026-12-13 01:54">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -296,8 +296,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '228154',
-  buildTime: '2026-12-13 01:52'
+  build: '90bf07',
+  buildTime: '2026-12-13 01:54'
 };
 
 ;
@@ -328,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=00d8388b7f', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=fcf7406981', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -2540,12 +2540,16 @@ window.EDARA_CONFIG = {
     else setTimeout(run, 1500);
   }
 
+  /* المحتوى والبيانات بتتحمّل مع بعض بدل ما تستنى بعض: الشاشة تفتح أسرع بكتير */
+  let warmP = null;
+  function warmOnce() { if (!warmP) warmP = DB.warmContent().catch(() => ({})); return warmP; }
   async function loadStudentData() {
-    await DB.warmContent().catch(() => { });
-    S.subjects = await DB.subjects();
-    S.progress = await DB.progress();
-    S.attempts = await DB.attempts();
-    S.flags = new Set(await DB.flags());
+    await warmOnce();
+    const [subs, prog, att, fl] = await Promise.all([DB.subjects(), DB.progress(), DB.attempts(), DB.flags()]);
+    S.subjects = subs || [];
+    S.progress = prog || {};
+    S.attempts = att || [];
+    S.flags = new Set(fl || []);
   }
 
   function banner() {
@@ -2559,7 +2563,7 @@ window.EDARA_CONFIG = {
     const a = parts[0] || '', b = parts[1] || '', c = parts[2] || '';
     try {
       if (!S.user) {
-        const s = await DB.session();
+        const [s] = await Promise.all([DB.session(), warmOnce()]);
         if (s) { S.user = s.user; S.profile = s.profile; }
       }
       const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending');
