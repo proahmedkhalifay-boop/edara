@@ -23,7 +23,7 @@
       '<div class="sheet" style="margin-top:-16px">' +
       (DB.mode === 'cloud' ? '<form id="ownerForm">' +
         '<div class="field"><label>بريد المالك</label><input name="email" type="email" placeholder="owner@example.com" value="' + esc((U.savedLogin ? U.savedLogin().email : '')) + '"></div>' +
-        '<div class="field"><label>كلمة المرور</label><input name="password" type="password" placeholder="••••••••••" value="' + esc((U.savedLogin ? U.savedLogin().pass : '')) + '"></div>' +
+        '<div class="field"><label>كلمة المرور</label><input name="password" type="password" autocomplete="current-password" placeholder="••••••••••"></div>' +
         '<button class="btn btn-primary" type="submit">دخول كمالك</button></form>' :
         '<div class="callout amber"><div class="h">وضع تجربة</div>قاعدة البيانات لسه مش مربوطة، فلوحة المالك هنا بتفتح للمعاينة بس والتعديلات مش بتتحفظ.</div>' +
         '<button class="btn btn-primary" id="demoOwner" style="margin-top:12px">دخول لوحة المالك (معاينة)</button>') +
