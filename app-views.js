@@ -4,6 +4,10 @@
   const { DB, CFG } = window.Edara;
   const V = {};
 
+  /* «تذكرني»: بنفتكر الإيميل بس، مش كلمة المرور */
+  function lastEmail() { try { return localStorage.getItem('edara_last_email') || ''; } catch (e) { return ''; } }
+  function saveLastEmail(v) { try { if (v) localStorage.setItem('edara_last_email', v); else localStorage.removeItem('edara_last_email'); } catch (e) { } }
+
   function subIcon(s) {
     const ic = ICONS[s.icon] || I.book;
     return '<div class="sub-ic tint-' + esc(s.color || 'blue') + '">' + ic + '</div>';
@@ -37,7 +41,7 @@
       '<div class="sheet">' +
       '<div class="row between" style="margin-bottom:16px"><h2>تسجيل الدخول</h2><span class="chip">' + I.user + ' طالب</span></div>' +
       '<form id="loginForm">' +
-      '<div class="field"><label>البريد الإلكتروني أو الموبايل</label><input name="email" type="text" autocomplete="username" placeholder="ahmed@example.com"></div>' +
+      '<div class="field"><label>البريد الإلكتروني أو الموبايل</label><input name="email" type="text" autocomplete="username" placeholder="ahmed@example.com" value="' + esc(lastEmail()) + '"></div>' +
       '<div class="field"><label>كلمة المرور</label><div class="pwwrap"><input name="password" type="password" autocomplete="current-password" placeholder="••••••••"><button type="button" class="eye" data-eye="password" aria-label="إظهار كلمة المرور">' + I.eye + '</button></div></div>' +
       '<div class="checkline"><label><input type="checkbox" name="remember" checked> تذكرني على هذا الجهاز</label><a href="#" id="forgot">نسيت كلمة المرور؟</a></div>' +
       '<button class="btn btn-primary" type="submit">دخول</button>' +
@@ -62,6 +66,7 @@
         const s = await DB.session();
         if (!s) throw new Error('مش قادر أفتح الجلسة، جرّب تاني');
         S.user = s.user; S.profile = s.profile;
+        saveLastEmail(f.remember && f.remember.checked ? f.email.value.trim() : '');
         let target = null;
         try { target = sessionStorage.getItem('edara_after_login'); sessionStorage.removeItem('edara_after_login'); } catch (e) { }
         const isOwner = !!(s.profile && s.profile.role === 'owner');
