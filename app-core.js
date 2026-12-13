@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '9c3e9d',
-  buildTime: '13/12 05:40'
+  build: '02c33d',
+  buildTime: '13/12 05:47'
 };
 
 ;
@@ -470,8 +470,14 @@ window.EDARA_CONFIG = {
     },
     async allAttempts() {
       if (cloud) {
-        const { data, error } = await sb.from('attempts').select('*, profiles(name)').order('created_at', { ascending: false }).limit(300);
-        if (error) throw error; return data || [];
+        /* مفيش علاقة مباشرة بين attempts وprofiles، فبنجيب الأسماء في طلب تاني
+           ونربطهم هنا — قبل كده الطلب كان بيرجع خطأ فالنتايج تظهر فاضية. */
+        const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: false }).limit(300);
+        if (error) throw error;
+        const { data: profs } = await sb.from('profiles').select('id,name,email');
+        const byId = {};
+        (profs || []).forEach(p => { byId[p.id] = p; });
+        return (data || []).map(a => Object.assign({}, a, { profiles: byId[a.user_id] || null }));
       }
       return demo().attempts;
     },
