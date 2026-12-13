@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '775a56',
-  buildTime: '13/12 08:35'
+  build: '24b0d0',
+  buildTime: '13/12 08:49'
 };
 
 ;
@@ -37,6 +37,36 @@ window.EDARA_CONFIG = {
   /* صاحب البيانات اللي في الذاكرة: كل قراءة بتتقيّد بالحساب الحالي، والكاش المحلي
      بيتخزن باسم صاحبه — عشان حساب جديد على نفس الجهاز ميشوفش بيانات اللي قبله.
      (المالك كان بيقرا تقدم كل الطلبة مع بعض لأن قاعدة الأمان بتسمح له بكل الصفوف.) */
+  /* ---------------- دخول الطالب باسم المستخدم ---------------- */
+  /* الاسم بيفتح الحساب نفسه على أي جهاز. لو الاسم موجود باسم تاني، بنفتح الحساب
+     وبنحدّث الاسم (زي ما اتقال للمالك). لو عايز تقفل الاسم على أول مرة، خليها false. */
+  const RENAME_OK = true;
+  const SKEY = 'edara_student';
+  let studentMem = null;
+  function readStudent() {
+    try {
+      const raw = localStorage.getItem(SKEY) || sessionStorage.getItem(SKEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  const stuNow = () => studentMem || readStudent();
+  function setStudent(st, remember) {
+    studentMem = st;
+    try {
+      localStorage.removeItem(SKEY); sessionStorage.removeItem(SKEY);
+      if (st) (remember === false ? sessionStorage : localStorage).setItem(SKEY, JSON.stringify(st));
+    } catch (e) { }
+  }
+  function studentErr(m) {
+    const s = String(m || '');
+    if (s.indexOf('too short') > -1) return 'اسم المستخدم لازم ٣ حروف على الأقل، والاسم حرفين على الأقل';
+    if (s.indexOf('too long') > -1) return 'اسم المستخدم طويل، خليه ٢٤ حرف كتير';
+    if (s.indexOf('bad chars') > -1) return 'اسم المستخدم بالإنجليزي والأرقام بس (من غير مسافات)';
+    if (s.indexOf('name too short') > -1) return 'اكتب اسمك بالكامل';
+    if (s.indexOf('session invalid') > -1) return 'الجلسة بطلت، ادخل باسمك تاني';
+    return 'مش قادر أدخلك، جرّب تاني';
+  }
+
   let CUR_UID = '';
   const setUid = u => { CUR_UID = u || ''; return CUR_UID; };
   const uk = base => (CUR_UID ? base + ':' + CUR_UID : base);
@@ -241,6 +271,26 @@ window.EDARA_CONFIG = {
       d.users.push(u); d.session = u.id; d.remember = keep; writeDemo(d);
       if (!keep) sessionStorage.setItem('edara_live', '1');
     },
+    /* ---------------- واجهة جلسة الطالب ---------------- */
+    studentSession() { return stuNow(); },
+    async studentLogin(username, name, remember) {
+      if (!cloud) throw new Error('الدخول باسم المستخدم بيشتغل بعد ربط قاعدة البيانات');
+      const { data, error } = await sb.rpc('student_login', { p_username: username, p_name: name, p_rename: RENAME_OK });
+      if (error) throw new Error(studentErr(error.message));
+      setStudent({ id: data.id, token: data.token, username: data.username, name: data.name }, remember !== false);
+      setUid('');
+      return data;
+    },
+    async studentRename(name) {
+      const st = stuNow();
+      if (!st) throw new Error('مش داخل');
+      const { data, error } = await sb.rpc('student_login', { p_username: st.username, p_name: name, p_rename: true });
+      if (error) throw new Error(studentErr(error.message));
+      setStudent({ id: data.id, token: data.token, username: data.username, name: data.name }, localStorage.getItem(SKEY) ? true : false);
+      return data;
+    },
+    studentLogout() { setStudent(null); },
+
     async signOut() {
       setUid('');
       sessionStorage.removeItem('edara_live');
@@ -412,6 +462,18 @@ window.EDARA_CONFIG = {
     /* ---------------- progress ---------------- */
     async progress() {
       if (cloud) {
+        const st = stuNow();
+        if (st) {
+          try {
+            const { data, error } = await sb.rpc('student_progress', { p_id: st.id, p_token: st.token });
+            if (error) throw error;
+            const m = {}; (data || []).forEach(r => m[r.chapter_id] = r.percent);
+            try { localStorage.setItem(uk('edara_progress_v1'), JSON.stringify(m)); } catch (e) { }
+            return m;
+          } catch (e) {
+            try { return JSON.parse(localStorage.getItem(uk('edara_progress_v1')) || '{}'); } catch (e2) { return {}; }
+          }
+        }
         const key = uk('edara_progress_v1');
         if (offlineNow()) { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch (e0) { return {}; } }
         try {
@@ -439,6 +501,18 @@ window.EDARA_CONFIG = {
     /* ---------------- flags ---------------- */
     async flags() {
       if (cloud) {
+        const st = stuNow();
+        if (st) {
+          try {
+            const { data, error } = await sb.rpc('student_flags', { p_id: st.id, p_token: st.token });
+            if (error) throw error;
+            const ids = (data || []).map(r => r.question_id || r);
+            try { localStorage.setItem(uk('edara_flags_v1'), JSON.stringify(ids)); } catch (e) { }
+            return ids;
+          } catch (e) {
+            try { return JSON.parse(localStorage.getItem(uk('edara_flags_v1')) || '[]'); } catch (e2) { return []; }
+          }
+        }
         const key = uk('edara_flags_v1');
         if (offlineNow()) { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e0) { return []; } }
         try {
@@ -491,6 +565,16 @@ window.EDARA_CONFIG = {
     },
     async attempts() {
       if (cloud) {
+        const st = stuNow();
+        if (st) {
+          try {
+            const { data, error } = await sb.rpc('student_attempts', { p_id: st.id, p_token: st.token });
+            if (error) throw error;
+            return data || [];
+          } catch (e) {
+            try { return JSON.parse(localStorage.getItem(uk('edara_attempts_v1')) || '[]'); } catch (e2) { return []; }
+          }
+        }
         const key = uk('edara_attempts_v1');
         if (offlineNow()) { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e0) { return []; } }
         try {
@@ -518,6 +602,17 @@ window.EDARA_CONFIG = {
         if (error) throw error; return data || [];
       }
       return demo().users.map(u => ({ id: u.id, name: u.name, role: u.role, status: u.status || 'approved', created_at: u.created_at, email: u.email }));
+    },
+    async listStudents() {
+      if (!cloud) return demo().users.map(u => ({ id: u.id, username: (u.email || '').split('@')[0], name: u.name, created_at: u.created_at, attempts: 0 }));
+      const { data, error } = await sb.rpc('owner_students');
+      if (error) throw error;
+      return data || [];
+    },
+    async deleteStudent(id) {
+      if (!cloud) throw new Error('حذف الحساب بيشتغل بعد ربط قاعدة البيانات');
+      const { error } = await sb.rpc('owner_delete_student', { p_id: id });
+      if (error) throw error;
     },
     async listUsers() {
       if (!cloud) return demo().users.map(u => ({ id: u.id, email: u.email, name: u.name, role: u.role, status: u.status || 'approved', created_at: u.created_at }));
@@ -669,16 +764,32 @@ window.EDARA_CONFIG = {
   }
   /* تنفيذ العمليات الحقيقية على القاعدة (بتُستخدم مباشرة وللمزامنة بعد الأوفلاين) */
   DB._setProgressRemote = async function (chapterId, percent) {
+    const st = stuNow();
+    if (st) {
+      const { error } = await sb.rpc('student_progress_set', { p_id: st.id, p_token: st.token, p_chapter: chapterId, p_percent: percent });
+      if (error) throw error; return;
+    }
     const { data: s } = await sb.auth.getUser();
     const { error } = await sb.from('progress').upsert({ user_id: s.user.id, chapter_id: chapterId, percent, updated_at: new Date().toISOString() });
     if (error) throw error;
   };
   DB._toggleFlagRemote = async function (questionId, on) {
+    const st = stuNow();
+    if (st) {
+      const { error } = await sb.rpc('student_flag_set', { p_id: st.id, p_token: st.token, p_question: questionId, p_on: !!on });
+      if (error) throw error; return;
+    }
     const { data: s } = await sb.auth.getUser();
     if (on) { const { error } = await sb.from('flags').upsert({ user_id: s.user.id, question_id: questionId }); if (error) throw error; }
     else { const { error } = await sb.from('flags').delete().eq('user_id', s.user.id).eq('question_id', questionId); if (error) throw error; }
   };
   DB._saveAttemptRemote = async function (a) {
+    const st = stuNow();
+    if (st) {
+      const { data, error } = await sb.rpc('student_attempt_save', { p_id: st.id, p_token: st.token, p_row: a });
+      if (error) throw error;
+      return data;
+    }
     const { data: s } = await sb.auth.getUser();
     const row = Object.assign({ user_id: s.user.id }, a);
     const { data, error } = await sb.from('attempts').insert(row).select().single();
@@ -695,6 +806,16 @@ window.EDARA_CONFIG = {
   function plansLocal() { try { return JSON.parse(localStorage.getItem(PLAN_KEY) || '{}'); } catch (e) { return {}; } }
   DB.plans = async function () {
     if (cloud && !offlineNow()) {
+      const st0 = stuNow();
+      if (st0) {
+        try {
+          const { data, error } = await sb.rpc('student_plans', { p_id: st0.id, p_token: st0.token });
+          if (error) throw error;
+          const m = {}; (data || []).forEach(r => { m[r.subject_id] = r.exam_date; });
+          try { localStorage.setItem(PLAN_KEY, JSON.stringify(m)); } catch (e) { }
+          return m;
+        } catch (e) { return plansLocal(); }
+      }
       try {
         const { data, error } = await sb.from('plans').select('subject_id,exam_date');
         if (error) throw error;
@@ -710,6 +831,12 @@ window.EDARA_CONFIG = {
     if (date) m[subjectId] = date; else delete m[subjectId];
     try { localStorage.setItem(PLAN_KEY, JSON.stringify(m)); } catch (e) { }
     if (!cloud) return;
+    const stp = stuNow();
+    if (stp) {
+      const { error } = await sb.rpc('student_plan_set', { p_id: stp.id, p_token: stp.token, p_subject: subjectId, p_date: date || null });
+      if (error) throw error;
+      return;
+    }
     const { data: u } = await sb.auth.getUser();
     const uid = u.user.id;
     if (date) { const { error } = await sb.from('plans').upsert({ user_id: uid, subject_id: subjectId, exam_date: date }, { onConflict: 'user_id,subject_id' }); if (error) throw error; }
@@ -722,6 +849,20 @@ window.EDARA_CONFIG = {
   DB.chapterNote = async function (chapterId) {
     const local = notesLocal()[chapterId] || null;
     if (cloud && !offlineNow()) {
+      const st = stuNow();
+      if (st) {
+        try {
+          const { data, error } = await sb.rpc('student_note', { p_id: st.id, p_token: st.token, p_chapter: chapterId });
+          if (error) throw error;
+          if (data) {
+            const all = notesLocal();
+            all[chapterId] = { body: data.body || '', highlights: data.highlights || [] };
+            try { localStorage.setItem(NOTE_KEY, JSON.stringify(all)); } catch (e) { }
+            return all[chapterId];
+          }
+          return local || { body: '', highlights: [] };
+        } catch (e) { return local || { body: '', highlights: [] }; }
+      }
       try {
         const { data, error } = await sb.from('notes').select('body,highlights').eq('chapter_id', chapterId).maybeSingle();
         if (error) throw error;
@@ -740,6 +881,12 @@ window.EDARA_CONFIG = {
     all[chapterId] = { body: body || '', highlights: highlights || [] };
     try { localStorage.setItem(NOTE_KEY, JSON.stringify(all)); } catch (e) { }
     if (!cloud) return;
+    const st = stuNow();
+    if (st) {
+      const { error } = await sb.rpc('student_note_save', { p_id: st.id, p_token: st.token, p_chapter: chapterId, p_body: body || '', p_highlights: highlights || [] });
+      if (error) throw error;
+      return;
+    }
     const { data: u } = await sb.auth.getUser();
     const { error } = await sb.from('notes').upsert({
       user_id: u.user.id, chapter_id: chapterId, body: body || '',
@@ -749,6 +896,12 @@ window.EDARA_CONFIG = {
   };
   DB.updateAttempt = async function (id, patch) {
     if (cloud) {
+      const st = stuNow();
+      if (st) {
+        const { data, error } = await sb.rpc('student_attempt_update', { p_id: st.id, p_token: st.token, p_attempt: id, p_patch: patch });
+        if (error) throw error;
+        return data;
+      }
       const { data, error } = await sb.from('attempts').update(patch).eq('id', id).select().single();
       if (error) throw error;
       return data;
@@ -851,6 +1004,12 @@ window.EDARA_CONFIG = {
 
   DB.mistakes = async function () {
     if (cloud) {
+      const st = DB.studentSession ? DB.studentSession() : null;
+      if (st) {
+        const { data, error } = await sb.rpc('student_mistakes', { p_id: st.id, p_token: st.token });
+        if (error) throw error;
+        return data || [];
+      }
       /* مراجعة الأخطاء بتاعة الحساب الحالي بس */
       const { data: me } = await sb.auth.getUser();
       if (!me || !me.user) return [];
@@ -862,6 +1021,12 @@ window.EDARA_CONFIG = {
 
   DB.recordMistakes = async function (wrongIds, rightIds) {
     if (cloud) {
+      const st = DB.studentSession ? DB.studentSession() : null;
+      if (st) {
+        const { error } = await sb.rpc('student_mistakes_sync', { p_id: st.id, p_token: st.token, p_wrong: wrongIds || [], p_right: rightIds || [] });
+        if (error) throw error;
+        return;
+      }
       const { data: u } = await sb.auth.getUser();
       const uid = u.user.id;
       const { data: cur } = await sb.from('mistakes').select('question_id,streak').eq('user_id', uid);
