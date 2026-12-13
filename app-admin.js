@@ -53,6 +53,7 @@
     for (const s of subs) qn += (await DB.subjectQuestions(s.id)).length;
     const pendingRows = students.filter(x => x.role !== 'owner' && x.status && x.status !== 'approved');
     const tiles = [[subs.length, 'مواد'], [students.filter(x => x.role !== 'owner').length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
+    const usersBtn = '<a class="btn btn-primary" href="#/owner/users" style="margin-top:14px;width:100%;justify-content:center">' + I.users + ' المستخدمون والموافقات</a>';
     const pendingBlock = pendingRows.length ? ('<a class="card" href="#/owner/users" style="display:block;margin-top:14px;background:#fff8e8;border:1px solid #f3e2b8"><div class="row between"><b style="font-size:14px">' + ar(pendingRows.length) + ' طلب تسجيل في الانتظار</b><span class="chip amber">موافقة مطلوبة</span></div><div class="small" style="margin-top:8px;line-height:1.9">' + pendingRows.slice(0, 5).map(r => esc(r.name || 'بدون اسم') + ' — ' + esc(r.email || '')).join('<br>') + '</div><div class="small" style="margin-top:8px;color:#4f46e5;font-weight:700">افتح المستخدمين للموافقة أو الرفض</div></a>') : '';
     const menu = [
       ['#/owner/users', 'المستخدمون والموافقات', I.users],
@@ -64,6 +65,7 @@
     ];
     return wrap(
       '<div class="tiles">' + tiles.map(([n, l]) => '<div class="tile"><div class="n">' + ar(n) + '</div><div class="l">' + l + '</div></div>').join('') + '</div>' +
+      usersBtn +
       pendingBlock +
       '<div class="rows" style="margin-top:14px">' + menu.map(([h, t, ic]) =>
         '<a class="lrow" href="' + h + '"><span class="ic">' + ic + '</span><div class="tx"><div class="a">' + t + '</div></div><span class="chev">' + I.chev + '</span></a>').join('') + '</div>' +
@@ -419,15 +421,21 @@
     const approved = rows.filter(r => r.status === 'approved');
     const students = rows.filter(r => r.role !== 'owner');
     const chip = st => st === 'approved' ? '<span class="chip green">مقبول</span>' : st === 'rejected' ? '<span class="chip gray">مرفوض</span>' : '<span class="chip amber">في الانتظار</span>';
-    const row = r => '<div class="card" style="margin-bottom:10px"><div class="row between"><div><div style="font-weight:800;font-size:13.5px">' + esc(r.name || 'بدون اسم') + '</div>' +
-      '<div class="small muted" style="margin-top:2px">' + esc(r.email || '') + '</div>' +
-      '<div class="small muted" style="margin-top:2px">' + (r.role === 'owner' ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div></div>' + chip(r.status) + '</div>' +
-      (r.role === 'owner' ? '' :
-        '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
-        (r.status !== 'approved' ? '<button class="btn btn-primary btn-sm" data-approve="' + r.id + '">موافقة</button>' : '') +
-        (r.status !== 'rejected' ? '<button class="btn btn-outline btn-sm" data-reject="' + r.id + '">رفض</button>' : '') +
-        '<button class="btn btn-danger btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '">حذف الحساب</button>' +
-        '</div>') + '</div>';
+    const row = r => {
+      const delBtn = '<button class="btn ' + (r.role === 'owner' ? 'btn-outline' : 'btn-danger') + ' btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '"' + (r.role === 'owner' ? ' data-owner="1" style="opacity:.6"' : '') + '>' + I.trash + ' حذف</button>';
+      return '<div class="card" style="margin-bottom:10px">' +
+        '<div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0;flex:1">' +
+        '<div style="font-weight:800;font-size:13.5px">' + esc(r.name || 'بدون اسم') + '</div>' +
+        '<div class="small muted" style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+        '<span style="word-break:break-all">' + esc(r.email || '') + '</span>' + delBtn + '</div>' +
+        '<div class="small muted" style="margin-top:4px">' + (r.role === 'owner' ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div>' +
+        '</div>' + chip(r.status) + '</div>' +
+        (r.role === 'owner' ? '' :
+          '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
+          (r.status !== 'approved' ? '<button class="btn btn-primary btn-sm" data-approve="' + r.id + '">موافقة</button>' : '') +
+          (r.status !== 'rejected' ? '<button class="btn btn-outline btn-sm" data-reject="' + r.id + '">رفض</button>' : '') +
+          '</div>') + '</div>';
+    };
     return A.wrap(
       '<div class="tiles"><div class="tile"><div class="n">' + ar(rows.length) + '</div><div class="l">مستخدم مسجل</div></div>' +
       '<div class="tile"><div class="n">' + ar(pending.length) + '</div><div class="l">في الانتظار</div></div>' +
@@ -453,6 +461,7 @@
     }));
     document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
       const email = b.dataset.del, name = b.dataset.name || '';
+      if (b.dataset.owner === '1') { U.toast('مينفعش تحذف حساب صاحب المنصة'); return; }
       const msg = 'حذف حساب ' + (name ? name + ' ' : '') + '(' + email + ') نهائيًا؟\n\nهيتشال معاه: كل نتايج الاختبارات، التقدم في الفصول، الأسئلة المعلّمة، ومراجعة الأخطاء. الخطوة دي مش بترجع.';
       if (!confirm(msg)) return;
       b.disabled = true;
