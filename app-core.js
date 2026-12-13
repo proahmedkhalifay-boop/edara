@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'e06a05',
-  buildTime: '13/12 06:21'
+  build: '399454',
+  buildTime: '13/12 06:25'
 };
 
 ;
@@ -571,8 +571,10 @@ window.EDARA_CONFIG = {
     },
     async deleteChapter(id) { const { error } = await sb.from('chapters').delete().eq('id', id); if (error) throw error; this.invalidateContent(); },
     async saveQuestion(q) {
-      const row = { chapter_id: q.chapter_id, type: q.type, prompt: q.prompt, options: q.options || [], answer: q.answer, points: q.points || 1, hint: q.hint || '', explanation: q.explanation || '', sort: q.sort || 0 };
+      const row = { chapter_id: q.chapter_id, type: q.type, prompt: q.prompt, options: q.options || [], answer: q.answer, points: q.points || 1, hint: q.hint || '', explanation: q.explanation || '' };
+      if (q.sort != null) row.sort = q.sort;
       if (q.id) { const { error } = await sb.from('questions').update(row).eq('id', q.id); if (error) throw error; this.invalidateContent(); return q.id; }
+      if (row.sort == null) row.sort = 0;
       const { data, error } = await sb.from('questions').insert(row).select().single();
       if (error) throw error; this.invalidateContent(); return data.id;
     },
