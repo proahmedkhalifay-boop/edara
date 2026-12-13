@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '24b0d0',
-  buildTime: '13/12 08:49'
+  build: 'e75c13',
+  buildTime: '13/12 08:56'
 };
 
 ;
@@ -63,6 +63,7 @@ window.EDARA_CONFIG = {
     if (s.indexOf('too long') > -1) return 'اسم المستخدم طويل، خليه ٢٤ حرف كتير';
     if (s.indexOf('bad chars') > -1) return 'اسم المستخدم بالإنجليزي والأرقام بس (من غير مسافات)';
     if (s.indexOf('name too short') > -1) return 'اكتب اسمك بالكامل';
+    if (s.indexOf('username taken') > -1) return 'الاسم ده مستخدم، جرّب اسم تاني';
     if (s.indexOf('session invalid') > -1) return 'الجلسة بطلت، ادخل باسمك تاني';
     return 'مش قادر أدخلك، جرّب تاني';
   }
