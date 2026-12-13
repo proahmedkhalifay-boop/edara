@@ -445,7 +445,7 @@
       '<div class="bar" style="margin-top:8px"><i style="width:' + p + '%"></i></div>' +
       '<div class="small muted" style="margin-top:6px">' + (tab === 'explain' ? (byEls ? (p >= 100 ? 'خلصت شرح الفصل كله' : 'دوس «التالي» بعد ما تخلص القراءة عشان تتسجل') : 'خلصت ' + ar(Math.min(sec + 1, secs.length)) + ' أقسام من ' + ar(secs.length)) : 'محاولة الامتحان بتزود نسبة الفصل') + '</div></div>' +
       '</div>' +
-      (tab === 'explain' && (secs.length || byEls) ? '<div class="actionbar"><button class="btn btn-outline" id="prevSec" ' + ((secs.length && sec > 0) ? '' : 'disabled') + '>السابق</button>' +
+      (tab === 'explain' && (secs.length || byEls) ? '<div class="actionbar"><button class="btn btn-outline" id="prevSec" ' + ((!byEls && secs.length && sec > 0) ? '' : 'disabled') + '>السابق</button>' +
         '<div class="counter"><div class="small muted" style="white-space:nowrap">' + (byEls ? ar(els.length) + ' عنصر' : 'قسم ' + ar(Math.min(sec, secs.length - 1) + 1) + ' من ' + ar(secs.length)) + '</div>' +
         '<div class="bar" style="margin-top:4px"><i style="width:' + (byEls ? Math.max(p, 6) : (((sec + 1) / secs.length) * 100)) + '%"></i></div></div>' +
         '<button class="btn btn-primary" id="nextSec" style="width:auto;padding:14px 22px">' + (sec >= secs.length - 1 ? 'التالي' : 'التالي') + '</button></div>'
@@ -1417,7 +1417,9 @@
     const nx = document.getElementById('nextSec'), pv = document.getElementById('prevSec');
     if (nx) nx.addEventListener('click', async () => {
       const ch = await DB.chapterById(id).catch(() => null); if (!ch) return;
-      const total = (ch.explain || []).length;
+      /* فصل بالعناصر بيتقري كصفحة واحدة: دوسة «التالي» واحدة بعد القراءة تسجّل ١٠٠٪ وتنقل للأسئلة */
+      const byEls = !!(ch.elements && ch.elements.length);
+      const total = byEls ? 1 : (ch.explain || []).length;
       const cur = (S.reader && S.reader.chapterId === id) ? S.reader.index : 0;
       if (!total) { location.hash = '#/chapter/' + id + '/questions'; return; }
       /* القسم اللي قدامك بيتحسب مقروء أول ما تدوس «التالي»، حتى لو ده آخر قسم —
