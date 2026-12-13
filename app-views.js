@@ -772,13 +772,14 @@
       '<div class="statcard rise" style="display:block"><div class="t">إدارة مدرسية ' + window.Edara.CFG.year + '</div>' +
       '<div class="s" style="margin-top:6px">تطبيق مذاكرة لدبلوم الإدارة التربوية — شعبة إدارة مدرسية، جامعة قنا (جنوب الوادي).</div></div>' +
       '<div class="card" style="margin-top:14px"><h3 style="margin-bottom:8px">إيه هو التطبيق</h3>' +
-      '<div class="small" style="line-height:1.9">تطبيق واحد بيجمع لك المنهج كله في مكان واحد: كل مادة بدكتورها، وكل فصل بشرحه وأهم نقاطه وأسئلته. تقرا الفصل، تشوف أهم النقاط، تحل أسئلته، وتختبر نفسك بامتحان كامل بمؤقت — وكل ده شغال حتى من غير إنترنت.</div></div>' +
+      '<div class="small" style="line-height:1.9">تطبيق واحد بيجمع لك المنهج كله في مكان واحد: كل مادة بدكتورها، وكل فصل بشرحه وأهم نقاطه وأسئلته. الشرح جوّه الفصل مقسّم عناصر: كل عنصر فيه المصطلح وتعريفه المميز، وبعده شرح كامل، ومثال من الكتاب. تقرا الفصل عنصر ورا التاني، تشوف أهم نقاطه، تحل أسئلته، وتختبر نفسك بامتحان كامل بمؤقت — وكل ده شغال حتى من غير إنترنت.</div></div>' +
       '<div class="card" style="margin-top:12px"><h3 style="margin-bottom:8px">لمين</h3>' +
       '<div class="small" style="line-height:1.9">لطلاب دبلوم الإدارة التربوية، شعبة إدارة مدرسية، جامعة قنا، العام الدراسي ' + window.Edara.CFG.year + '.</div></div>' +
       '<div class="card" style="margin-top:12px"><h3 style="margin-bottom:10px">اللي جواه</h3>' +
       '<div class="small" style="line-height:2">' +
       '<div class="feat"><div class="ic">' + I.layers + '</div><span>' + ar(n) + ' مواد، وكل مادة تحت دكتورها</span></div>' +
-      '<div class="feat"><div class="ic">' + I.book + '</div><span>شرح كل فصل مقسّم على أجزاء قصيرة</span></div>' +
+      '<div class="feat"><div class="ic">' + I.book + '</div><span>شرح كل فصل عنصر عنصر: المصطلح وتعريفه المميز، وبعده شرح كامل، ومثال من الكتاب</span></div>' +
+      '<div class="feat"><div class="ic">' + I.check + '</div><span>كل فصل بيتقري كصفحة واحدة، وآخر عنصر بتدوس «التالي» فبيتسجل إنك خلّصته</span></div>' +
       '<div class="feat"><div class="ic">' + I.bulb + '</div><span>أهم نقاط كل فصل في كروت سريعة</span></div>' +
       '<div class="feat"><div class="ic">' + I.edit + '</div><span>بنك أسئلة كامل: اختيار من متعدد، صح وخطأ، ومقالي بإجابته</span></div>' +
       '<div class="feat"><div class="ic">' + I.clock + '</div><span>امتحان كامل لكل مادة بمؤقت وعدد أسئلة تحدده</span></div>' +
@@ -787,7 +788,7 @@
       '<div class="feat"><div class="ic">' + I.download + '</div><span>يشتغل من غير إنترنت بعد أول فتحة</span></div>' +
       '</div></div>' +
       '<div class="card" style="margin-top:12px;background:#fff8e8;border:1px solid #f3e2b8"><div class="small" style="line-height:1.9">' +
-      '<b>ملاحظة عن المحتوى:</b> الملخصات وأهم النقاط مكتوبة بمعرفتنا بالاستعانة بكتب المقرر كمرجع، وليست منقولة من الكتب.</div></div>' +
+      '<b>ملاحظة عن المحتوى:</b> عناصر الشرح مستخرجة من كتب المقرر نفسه. أما الملخصات وأهم النقاط فمكتوبة بمعرفتنا بالاستعانة بالكتب كمرجع.</div></div>' +
       '<div class="rows" style="margin-top:14px">' +
       installRow() + buildRow() +
       '</div>' +
