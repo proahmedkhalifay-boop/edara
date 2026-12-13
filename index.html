@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="3e4b63 13/12 01:59">
+<meta name="edara-build" content="3f9a6a 13/12 02:12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -296,8 +296,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '3e4b63',
-  buildTime: '13/12 01:59'
+  build: '3f9a6a',
+  buildTime: '13/12 02:12'
 };
 
 ;
@@ -328,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=5524d2cb32', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=e7825d2907', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -1080,6 +1080,20 @@ window.EDARA_CONFIG = {
       const c = window.Edara.CFG || {};
       return { id: c.build || '؟', time: c.buildTime || '؟' };
     },
+    /* بيدوّر على نسخة أحدث على السيرفر: بيقرأ رقم النسخة من sw.js (ملف صغير)
+       وبيقارنه بالرقم اللي التطبيق اتحمّل بيه. لو الشبكة مش متاحة بيقول إنه مش عارف. */
+    async check() {
+      const cur = (window.Edara.CFG || {}).build || '';
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return { state: 'unknown', current: cur, why: 'offline' };
+      try {
+        const r = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' });
+        if (!r || !r.ok) return { state: 'unknown', current: cur, why: 'http' };
+        const txt = await r.text();
+        const m = txt.match(/edara-([a-z0-9]+)/i);
+        if (!m) return { state: 'unknown', current: cur, why: 'parse' };
+        return m[1] === cur ? { state: 'current', build: cur } : { state: 'newer', build: m[1], current: cur };
+      } catch (e) { return { state: 'unknown', current: cur, why: 'network' }; }
+    },
     async reset() {
       // بنمسح النسخة المحفوظة والكاش، ونسيب تسجيل الدخول وأي إجابة لسه ما اترفعتش
       try { await DB.flushOps(); } catch (e) { }
@@ -1783,12 +1797,36 @@ window.EDARA_CONFIG = {
       '<div class="b small muted">آخر تحديث: <span dir="ltr" style="unicode-bidi:isolate">' + esc(String(b.time)) + '</span></div></div></div>';
   }
   function updateBtn(id) {
-    return '<button class="btn btn-outline" id="' + id + '" style="margin-top:12px">' + I.download + ' تحديث التطبيق</button>' +
-      '<div class="center small muted" style="margin-top:8px">لو التطبيق بطيء أو شايف حاجة قديمة، اضغط هنا: بيمسح النسخة المحفوظة على الجهاز وينزّل أحدث نسخة. مش هيسجّل خروجك.</div>';
+    return '<button class="btn btn-outline" id="' + id + '" disabled style="margin-top:12px">' + I.download + ' بيدوّر على تحديث…</button>' +
+      '<div class="center small muted" id="' + id + 'Hint" style="margin-top:8px">بنتأكد من النسخة اللي على السيرفر…</div>';
   }
   function wireUpdate(id) {
     const u = document.getElementById(id);
-    if (u) u.addEventListener('click', async () => { u.disabled = true; u.textContent = 'بيحدّث…'; await window.EdaraUpdate.reset(); });
+    if (!u) return;
+    const hint = document.getElementById(id + 'Hint');
+    let state = 'checking';
+    const paint = s => {
+      state = s.state;
+      if (s.state === 'checking') {
+        u.disabled = true; u.textContent = 'بيدوّر على تحديث…';
+        if (hint) hint.textContent = 'بنتأكد من النسخة اللي على السيرفر…';
+      } else if (s.state === 'current') {
+        u.disabled = true; u.textContent = 'إنت على آخر تحديث';
+        if (hint) hint.textContent = 'النسخة اللي عندك هي أحدث نسخة على السيرفر (' + String(s.build || '') + ').';
+      } else if (s.state === 'newer') {
+        u.disabled = false; u.textContent = 'تحديث التطبيق';
+        if (hint) hint.textContent = 'فيه نسخة أحدث (' + String(s.build || '') + '). اضغط هنا: بيمسح النسخة المحفوظة على الجهاز وينزّل أحدث نسخة. مش هيسجّل خروجك.';
+      } else {
+        u.disabled = true; u.textContent = 'مش قادر أتأكد من النسخة';
+        if (hint) hint.textContent = 'معرفتش أوصل للسيرفر عشان أشوف فيه نسخة أحدث. جرّب تاني لما النت يرجع.';
+      }
+    };
+    u.addEventListener('click', async () => {
+      if (state !== 'newer') return;
+      u.disabled = true; u.textContent = 'بيحدّث…';
+      await window.EdaraUpdate.reset();
+    });
+    window.EdaraUpdate.check().then(paint).catch(() => paint({ state: 'unknown' }));
   }
 
   /* ---------------- عن التطبيق ---------------- */
