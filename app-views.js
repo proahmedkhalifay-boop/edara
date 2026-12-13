@@ -1387,6 +1387,7 @@
          عشان ما تغطيش نص الشرح وهو بيتقري. الدواير تفضل بس لو مفيش شريط علوي. */
       const goBack = () => { if (history.length > 1) history.back(); else location.hash = '#/'; };
       const tb = html.indexOf('class="page nonav"') === -1 ? U.root.querySelector('.page > .topbar') : null;
+      const hasOwnNav = !!U.root.querySelector('.page .topbar, .page .hero');
       if (tb) {
         const back = document.createElement('button');
         back.type = 'button'; back.className = 'iconbtn ghost'; back.id = 'fnBack';
@@ -1397,7 +1398,7 @@
         home.setAttribute('aria-label', 'الرئيسية'); home.innerHTML = I.home;
         tb.insertBefore(back, tb.firstChild);
         tb.appendChild(home);
-      } else if (html.indexOf('class="page nonav"') === -1) {
+      } else if (html.indexOf('class="page nonav"') === -1 && !hasOwnNav) {
         const bar = document.createElement('div');
         bar.className = hasBar ? 'floatnav above-bar' : 'floatnav';
         bar.innerHTML = '<button type="button" class="fnbtn" id="fnBack" aria-label="رجوع">' + I.back + '</button>' +
