@@ -1326,7 +1326,10 @@
         /* بنفتكر الصفحة اللي كان بيفتحها (زي لينك مشاركة) ونرجّعه لها بعد الدخول */
         try { sessionStorage.setItem('edara_after_login', location.hash || '#/'); } catch (e) { }
         /* بنحوّل للدخول بس لو لسه على نفس المسار — عشان ما نخطفش تنقّل أحدث */
-        if ((location.hash || '#/') === (h0 ? '#/' + h0 : '#/')) location.hash = '#/start';
+        /* المقارنة بالمسار المطبَّع: الهاش الفاضي بيطلع '/' و'#/' + '/' بيطلع '#//'،
+           فالمقارنة الخام كانت بتفشل والزائر من غير جلسة يقعد على شاشة التحميل */
+        const normPath = (x) => String(x || '').replace(/^#/, '').replace(/^\/+/, '').replace(/\/+$/, '');
+        if (normPath(location.hash) === normPath('#/' + h0)) location.hash = '#/start';
         return;
       }
       let html = '';
