@@ -628,7 +628,13 @@
     u.addEventListener('click', async () => {
       if (state !== 'newer') return;
       u.disabled = true; u.textContent = 'بيحدّث…';
-      await window.EdaraUpdate.reset();
+      if (hint) hint.textContent = 'بيمسح النسخة المحفوظة على الجهاز وينزّل أحدث نسخة…';
+      let ok = false;
+      try { ok = await window.EdaraUpdate.reset(); } catch (e) { ok = false; }
+      if (ok === false) {
+        u.disabled = false; u.textContent = 'تحديث التطبيق';
+        if (hint) hint.textContent = 'السيرفر لسه بيقدّم النسخة القديمة. استنى دقيقة وجرّب تاني.';
+      }
     });
     window.EdaraUpdate.check().then(paint).catch(() => paint({ state: 'unknown' }));
   }
@@ -1282,7 +1288,11 @@
   function boot() {
     if (started) return; started = true;
     route();
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        try { reg.update(); } catch (e) { }
+      }).catch(() => { });
+    }
   }
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
   else boot();
