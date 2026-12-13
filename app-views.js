@@ -1208,9 +1208,14 @@
   function render(html, bare) {
     U.root.innerHTML = (bare ? '' : banner()) + html;
     const hasNav = html.indexOf('class="nav"') !== -1;
+    const hasBar = html.indexOf('class="actionbar"') !== -1;
+    if (hasBar) {
+      const pg = U.root.querySelector('.page');
+      if (pg) pg.classList.add('has-bar');
+    }
     if (!bare && !hasNav) {
       const bar = document.createElement('div');
-      bar.className = 'floatnav';
+      bar.className = hasBar ? 'floatnav above-bar' : 'floatnav';
       bar.innerHTML = '<button type="button" class="fnbtn" id="fnBack" aria-label="رجوع">' + I.back + '</button>' +
         '<a class="fnbtn" href="#/" aria-label="الرئيسية">' + I.home + '</a>';
       U.root.appendChild(bar);
