@@ -493,7 +493,14 @@
     const isOwner = S.profile && S.profile.role === 'owner';
     try {
       if (!a) { if (isOwner) { location.hash = '#/owner/dashboard'; return; } render(A.login(), true); A.bindLogin(); return; }
-      if (!isOwner) { render(A.login(), true); A.bindLogin(); return; }
+      if (!isOwner) {
+        /* يمكن الجلسة لسه ما اتحمّلتش (فتح مباشر على #/owner) — بنقراها مرة قبل ما نعرض شاشة الدخول */
+        try {
+          const s2 = await DB.session();
+          if (s2 && s2.profile && s2.profile.role === 'owner') { S.user = s2.user; S.profile = s2.profile; }
+        } catch (e) { }
+        if (!(S.profile && S.profile.role === 'owner')) { render(A.login(), true); A.bindLogin(); return; }
+      }
       if (a === 'dashboard') { render(await A.dashboard()); return; }
       if (a === 'students') { render(await A.students()); return; }
       if (a === 'users') { render(await A.users(b)); A.bindUsers(); return; }
