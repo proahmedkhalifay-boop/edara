@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="166b7d 13/12 13:37">
+<meta name="edara-build" content="ae7f26 13/12 22:49">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -313,14 +313,84 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
 .bell{display:inline-flex;align-items:center;gap:5px;text-decoration:none;animation:bellpulse 1.9s ease-in-out infinite}
 .bell .bd{background:#ef4444;color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:1px 6px;line-height:1.5}
 
+
+/* ================= سطح المكتب: 1024px وأكثر =================
+   تحت 1024px مفيش أي تغيير — التخطيط بتاع الموبايل زي ما هو بالحرف. */
+@media (min-width:1024px){
+  /* الشاشات اللي فيها شريط تنقّل: بنحجز مساحة الرف على جنب */
+  html[data-route="home"] body,
+  html[data-route="subjects"] body,
+  html[data-route="exams"] body,
+  html[data-route="progress"] body{padding-right:116px}
+
+  body{background:var(--bg)}
+  .app{max-width:1180px;overflow:visible;box-shadow:0 0 0 1px #e3e8f6,0 30px 80px rgba(23,35,80,.10)}
+  .page{padding-bottom:48px}
+  .page.nonav{padding-bottom:40px}
+  .pad{padding:0 28px}
+  .topbar{padding:18px 28px 12px}
+  .hero-in{padding:24px 28px 0}
+  .sheet{max-width:560px;margin:-26px auto 0;border-radius:26px}
+  .sheet + .center{margin-bottom:24px}
+  /* أيقونات الشرائح ما تتمطّش مع اتساع الشاشة */
+  .chip svg{width:15px;height:15px;flex:0 0 auto}
+  .topbar .chip{flex:0 1 auto;max-width:440px}
+  .topbar .row{gap:10px}
+
+  /* شريط التنقّل: رف رفيع لازق في جنب الشاشة بدل الكبسولة اللي تحت */
+  .nav{left:auto;right:16px;top:50%;bottom:auto;transform:translateY(-50%);width:88px;max-width:none;
+    flex-direction:column;gap:4px;padding:10px 6px;border:1px solid var(--line);border-radius:24px;
+    box-shadow:0 16px 36px rgba(23,35,80,.14)}
+  .nav a{flex:none;padding:10px 2px;border-radius:16px}
+  .nav a.on .nvi{padding:3px 10px;margin-top:0}
+
+  /* الرئيسية: المواد في شبكة */
+  [data-route="home"] .pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+  [data-route="home"] .pad > *:not(.subject){grid-column:1/-1}
+  [data-route="home"] .subject{height:100%}
+
+  /* صفحة المادة: الفصول في شبكة والهيدر بعرض الصفحة */
+  [data-route="subject"] .pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start;margin-top:22px}
+  [data-route="subject"] .pad > *:not(.chapter){grid-column:1/-1}
+  [data-route="subject"] .chapter{height:100%}
+  [data-route="subject"] .hero-in .row{gap:12px}
+  [data-route="subject"] .page > .row:last-child{max-width:1180px;margin:12px auto 0;padding:0 28px}
+
+  /* القارئ: عمود قراءة واحد + رف التبويبات على شماله، الاتنين في نفس الكتلة */
+  [data-route="chapter"] .page{padding-bottom:120px}
+  [data-route="chapter"] .topbar{padding-inline:calc(50% - 396px)}
+  [data-route="chapter"] .pad{display:grid;grid-template-columns:minmax(0,560px) 208px;column-gap:24px;
+    justify-content:center;align-items:start;max-width:792px;margin:0 auto;padding:0}
+  [data-route="chapter"] .pad > *:not(.tabs){grid-column:1;min-width:0}
+  [data-route="chapter"] .pad > .tabs{grid-column:2;grid-row:2/span 2;flex-direction:column;gap:4px;padding:8px;margin-top:14px;
+    background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);position:sticky;top:96px}
+  [data-route="chapter"] .pad > .tabs button.on{background:#eef0fb;color:var(--indigo);box-shadow:none}
+  [data-route="chapter"] .pad > .tabs button{flex:none;width:100%;text-align:right;padding:12px 14px;font-size:13.5px;border-radius:14px}
+  [data-route="chapter"] .actionbar{left:calc(50% + 116px);max-width:560px;border-radius:20px 20px 0 0}
+
+  /* لوحة المالك: القوايم والجداول ما تتمطّش */
+  [data-route="owner"] .pad{max-width:1080px;margin-right:auto;margin-left:auto}
+  [data-route="owner"] .rows{max-width:920px}
+  [data-route="owner"] .card{max-width:920px}
+
+  .actionbar{box-shadow:0 -10px 30px rgba(23,35,80,.10)}
+}
+
+@media (min-width:1400px){
+  .app{max-width:1320px}
+  [data-route="home"] .pad{grid-template-columns:repeat(3,minmax(0,1fr))}
+  [data-route="subject"] .pad{grid-template-columns:repeat(3,minmax(0,1fr))}
+  [data-route="owner"] .pad{max-width:1180px}
+}
+
 </style>
 </head>
 <body>
 <div class="app" id="app"><div class="loading"><div class="spinner"></div><br>جاري التحميل…</div></div>
 <script type="application/json" id="seedContent"></script>
 <script src="supabase.js"></script>
-<script src="app-core.js?h=aaa6bd60"></script>
-<script src="app-views.js?h=18e1a8ef"></script>
+<script src="app-core.js?h=2caa2d3a"></script>
+<script src="app-views.js?h=bb08ad8c"></script>
 <script src="app-admin.js?h=bd680e8e"></script>
 </body>
 </html>
