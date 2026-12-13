@@ -38,6 +38,7 @@
         await DB.signIn(f.email.value.trim(), f.password.value);
         const s = await DB.session();
         if (!s || !s.profile || s.profile.role !== 'owner') { await DB.signOut(); return U.toast('الحساب ده مش حساب مالك'); }
+        if (U.resetUserState) U.resetUserState();
         S.user = s.user; S.profile = s.profile;
         location.hash = '#/owner/dashboard';
       } catch (err) { U.toast(err.message); }
@@ -47,13 +48,17 @@
   };
 
   A.dashboard = async function () {
-    const subs = await DB.subjects();
-    const students = await DB.students().catch(() => []);
-    const attempts = await DB.allAttempts().catch(() => []);
-    let qn = 0;
-    for (const s of subs) qn += (await DB.subjectQuestions(s.id)).length;
-    const pendingRows = students.filter(x => x.role !== 'owner' && x.status && x.status !== 'approved');
-    const tiles = [[subs.length, 'مواد'], [students.filter(x => x.role !== 'owner').length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
+    /* الطلبات بتاخد الإيميل من دالة المالك — قبل كده كانت بتطلع «اسم —» من غير إيميل */
+    const [subs, students, attempts, users] = await Promise.all([
+      DB.subjects(),
+      DB.students().catch(() => []),
+      DB.allAttempts().catch(() => []),
+      DB.listUsers().catch(() => [])
+    ]);
+    const people = (users && users.length) ? users : students;
+    const qn = (await Promise.all(subs.map(s => DB.subjectQuestions(s.id).catch(() => [])))).reduce((n, l) => n + l.length, 0);
+    const pendingRows = people.filter(x => x.role !== 'owner' && x.status && x.status !== 'approved');
+    const tiles = [[subs.length, 'مواد'], [people.filter(x => x.role !== 'owner').length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
     const usersBtn = '<a class="btn btn-primary" href="#/owner/users" style="margin-top:14px;width:100%;justify-content:center">' + I.users + ' المستخدمون والموافقات</a>';
     const bell = pendingRows.length ? '<a class="bell chip glass" href="#/owner/users/pending" title="طلبات في الانتظار">' + I.bell + '<span class="bd">' + ar(pendingRows.length) + '</span></a>' : '';
     const pendingBlock = pendingRows.length ? ('<a class="card" href="#/owner/users" style="display:block;margin-top:14px;background:#fff8e8;border:1px solid #f3e2b8"><div class="row between"><b style="font-size:14px">' + ar(pendingRows.length) + ' طلب تسجيل في الانتظار</b><span class="chip amber">موافقة مطلوبة</span></div><div class="small" style="margin-top:8px;line-height:1.9">' + pendingRows.slice(0, 5).map(r => esc(r.name || 'بدون اسم') + ' — ' + esc(r.email || '')).join('<br>') + '</div><div class="small" style="margin-top:8px;color:#4f46e5;font-weight:700">افتح المستخدمين للموافقة أو الرفض</div></a>') : '';
@@ -412,8 +417,9 @@
 
   A.findSubjectOfChapter = async function (chapterId) {
     const subs = await DB.subjects();
-    for (const s of subs) { const cs = await DB.chapters(s.id); if (cs.some(c => c.id === chapterId)) return s.id; }
-    return '';
+    const lists = await Promise.all(subs.map(s => DB.chapters(s.id).catch(() => [])));
+    const i = lists.findIndex(cs => cs.some(c => c.id === chapterId));
+    return i >= 0 ? subs[i].id : '';
   };
 
   /* ---------------- المستخدمون: الموافقة والحذف ---------------- */
@@ -429,6 +435,7 @@
       const showDel = mode !== 'pending' && !isOwner;
       const showApprove = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'approved');
       const showReject = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'rejected');
+      const resetBtn = (!isOwner && r.email) ? '<button class="btn btn-outline btn-sm" data-reset="' + esc(r.email) + '" data-name="' + esc(r.name || '') + '">' + I.edit + ' كلمة مرور جديدة</button>' : '';
       return '<div class="card" style="margin-bottom:10px">' +
         '<div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0;flex:1">' +
         '<div style="font-weight:800;font-size:13.5px">' + esc(r.name || 'بدون اسم') + '</div>' +
@@ -436,10 +443,11 @@
         '<span style="word-break:break-all">' + esc(r.email || '') + '</span>' + (showDel ? delBtn : (isOwner ? '<span class="small muted" style="opacity:.75">مش بيتحذف</span>' : '')) + '</div>' +
         '<div class="small muted" style="margin-top:4px">' + (isOwner ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div>' +
         '</div>' + chip(r.status) + '</div>' +
-        ((showApprove || showReject) ?
+        ((showApprove || showReject || resetBtn) ?
           '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
           (showApprove ? '<button class="btn btn-primary btn-sm" data-approve="' + r.id + '">' + I.check + ' موافقة</button>' : '') +
           (showReject ? '<button class="btn btn-outline btn-sm" data-reject="' + r.id + '">' + I.x + ' رفض</button>' : '') +
+          resetBtn +
           '</div>' : '') + '</div>';
     };
     const tile = (href, n, label, on) => '<a class="tile tile-link' + (on ? ' on' : '') + '" href="' + href + '"><div class="n">' + ar(n) + '</div><div class="l">' + label + '</div></a>';
@@ -485,6 +493,45 @@
       try { await DB.deleteUserByEmail(email); U.toast('اتحذف الحساب'); U.route(); }
       catch (e) { U.toast(e.message); b.disabled = false; }
     }));
+    document.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', async () => {
+      const email = b.dataset.reset, name = b.dataset.name || '';
+      if (!email) return;
+      if (!confirm('تعمل كلمة مرور جديدة لـ ' + (name || email) + '؟\n\nالكلمة القديمة هتبطل تشتغل فورًا، وانت اللي هتسلّم الجديدة للطالب.')) return;
+      b.disabled = true;
+      try {
+        const pw = A.tempPassword();
+        await DB.resetUserPassword(email, pw);
+        A.showPassword(name || email, email, pw);
+      } catch (e) { U.toast(e.message); }
+      b.disabled = false;
+    }));
+  };
+  /* كلمة مرور مؤقتة سهلة القراءة على الواتساب (من غير حروف بتتلخبط) */
+  A.tempPassword = function () {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const buf = new Uint8Array(8);
+    (window.crypto || window.msCrypto).getRandomValues(buf);
+    let s = '';
+    for (let i = 0; i < 8; i++) s += chars[buf[i] % chars.length];
+    return s;
+  };
+  A.showPassword = function (name, email, pw) {
+    let box = document.getElementById('pwBox');
+    const page = document.querySelector('.page') || document.body;
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'pwBox';
+      page.insertBefore(box, page.firstChild);
+    }
+    box.innerHTML = '<div class="card" style="margin:12px;background:#eef7f1;border:1px solid #bfe3cd">' +
+      '<div class="row between"><b style="font-size:14px">كلمة مرور جديدة لـ ' + esc(name) + '</b><span class="chip green">جاهزة</span></div>' +
+      '<div class="small muted" style="margin-top:8px;line-height:1.9">ابعت الكلمة دي للطالب وخلّيه يغيّرها بعد ما يدخل. مش هتظهر تاني بعد ما تسيب الصفحة.</div>' +
+      '<div class="field" id="pwVal" style="margin-top:10px;font-family:monospace;font-size:19px;letter-spacing:2px;text-align:center;direction:ltr">' + esc(pw) + '</div>' +
+      '<button class="btn btn-primary" id="pwCopy" style="margin-top:8px">انسخ كلمة المرور</button>' +
+      '<div class="small muted" style="margin-top:8px;direction:ltr;text-align:center">' + esc(email) + '</div></div>';
+    const cp = document.getElementById('pwCopy');
+    if (cp) cp.addEventListener('click', () => U.copyText(pw, cp));
+    box.scrollIntoView({ block: 'start' });
   };
 
   A.route = async function (parts) {
