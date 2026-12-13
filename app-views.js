@@ -370,9 +370,26 @@
     const secs = ch.explain || [];
     const sec = S.reader && S.reader.chapterId === id ? S.reader.index : 0;
 
+    /* الفصل ممكن يكون شرحه بالعناصر (مصطلح + تعريف مظلّل + شرح + مثال)،
+       أو الشرح القديم المقسّم أقسام. الاتنين بيفتحوا عادي. */
+    const els = (ch.elements || []).filter(e => e && (e.term || e.explanation || e.definition));
+    const byEls = els.length > 0;
+
     let body = '';
     if (tab === 'explain') {
-      if (!secs.length) body = '<div class="card"><div class="empty" style="padding:30px 8px"><div class="em">' + I.layers + '</div>شرح الفصل لسه بيترفع</div></div>';
+      if (byEls) {
+        body = '<div class="card rise el-wrap">' +
+          '<div class="row between" style="margin-bottom:6px"><span class="sec-h">شرح الفصل عنصر عنصر</span>' +
+          '<span class="small muted">' + ar(els.length) + ' عنصر</span></div>' +
+          els.map((e, i) => '<div class="el-item" data-el="' + i + '">' +
+            '<h3 class="el-term">' + esc(e.term || ('عنصر ' + ar(i + 1))) + '</h3>' +
+            (e.definition ? '<div class="el-def">' + bold(e.definition) + '</div>' : '') +
+            '<div class="el-body">' + String(e.explanation || '').split(/\n+/).filter(Boolean).map(t => '<p>' + bold(t) + '</p>').join('') + '</div>' +
+            (e.example ? '<div class="el-ex"><span class="el-ex-h">مثال</span>' + bold(e.example) + '</div>' : '') +
+            '</div>').join('') +
+          '</div>' +
+          (ch.pages ? '<div class="row between small muted" style="margin:12px 2px"><span>صفحات الفصل ' + esc(ch.pages) + '</span><button class="chip" id="bookmark">أضف علامة</button></div>' : '');
+      } else if (!secs.length) body = '<div class="card"><div class="empty" style="padding:30px 8px"><div class="em">' + I.layers + '</div>شرح الفصل لسه بيترفع</div></div>';
       else {
         const x = secs[Math.min(sec, secs.length - 1)] || {};
         body = '<div class="card rise">' +
@@ -413,11 +430,11 @@
       '<div style="margin-top:14px">' + body + '</div>' +
       '<div class="card tight" style="margin-top:12px"><div class="row between"><b style="font-size:13.5px">تقدمك في الفصل ده</b><b style="color:#4f46e5">' + pct(p) + '</b></div>' +
       '<div class="bar" style="margin-top:8px"><i style="width:' + p + '%"></i></div>' +
-      '<div class="small muted" style="margin-top:6px">' + (tab === 'explain' ? 'خلصت ' + ar(Math.min(sec + 1, secs.length)) + ' أقسام من ' + ar(secs.length) : 'محاولة الامتحان بتزود نسبة الفصل') + '</div></div>' +
+      '<div class="small muted" style="margin-top:6px">' + (tab === 'explain' ? (byEls ? (p >= 100 ? 'خلصت شرح الفصل كله' : 'دوس «التالي» بعد ما تخلص القراءة عشان تتسجل') : 'خلصت ' + ar(Math.min(sec + 1, secs.length)) + ' أقسام من ' + ar(secs.length)) : 'محاولة الامتحان بتزود نسبة الفصل') + '</div></div>' +
       '</div>' +
-      (tab === 'explain' && secs.length ? '<div class="actionbar"><button class="btn btn-outline" id="prevSec" ' + (sec <= 0 ? 'disabled' : '') + '>السابق</button>' +
-        '<div class="counter"><div class="small muted" style="white-space:nowrap">قسم ' + ar(Math.min(sec, secs.length - 1) + 1) + ' من ' + ar(secs.length) + '</div>' +
-        '<div class="bar" style="margin-top:4px"><i style="width:' + (((sec + 1) / secs.length) * 100) + '%"></i></div></div>' +
+      (tab === 'explain' && (secs.length || byEls) ? '<div class="actionbar"><button class="btn btn-outline" id="prevSec" ' + ((secs.length && sec > 0) ? '' : 'disabled') + '>السابق</button>' +
+        '<div class="counter"><div class="small muted" style="white-space:nowrap">' + (byEls ? ar(els.length) + ' عنصر' : 'قسم ' + ar(Math.min(sec, secs.length - 1) + 1) + ' من ' + ar(secs.length)) + '</div>' +
+        '<div class="bar" style="margin-top:4px"><i style="width:' + (byEls ? Math.max(p, 6) : (((sec + 1) / secs.length) * 100)) + '%"></i></div></div>' +
         '<button class="btn btn-primary" id="nextSec" style="width:auto;padding:14px 22px">' + (sec >= secs.length - 1 ? 'التالي' : 'التالي') + '</button></div>'
         : '<div class="actionbar"><a class="btn btn-outline" href="' + (prev ? '#/chapter/' + prev.id : '#/subject/' + sid) + '">السابق</a>' +
           '<a class="btn btn-primary" href="' + (next ? '#/chapter/' + next.id : '#/exam/' + sid) + '">' + (next ? 'التالي' : 'امتحان المادة') + '</a></div>') +
@@ -1264,8 +1281,17 @@
     return '<div class="banner">نسخة تجربة — البيانات محفوظة على هذا الجهاز بس. أول ما تربط قاعدة البيانات كل حاجة تتحفظ في السحابة.</div>';
   }
 
-  async function route() {
+  /* التنقّل بقى بيتنفّذ واحد ورا التاني: قبل كده مسار قديم كان ممكن يخلص
+     بعد مسار أحدث فيخطف الشاشة أو يرجّعك للرئيسية وانت فاتح لينك مباشر. */
+  let routeChain = Promise.resolve();
+  function route() {
+    const run = () => doRoute();
+    routeChain = routeChain.then(run, run);
+    return routeChain;
+  }
+  async function doRoute() {
     const h = (location.hash || '#/').replace(/^#/, '');
+    const h0 = h;
     const parts = h.split('/').filter(Boolean);
     const a = parts[0] || '', b = parts[1] || '', c = parts[2] || '';
     try {
@@ -1285,7 +1311,9 @@
       if (!isPublic && !S.user) {
         /* بنفتكر الصفحة اللي كان بيفتحها (زي لينك مشاركة) ونرجّعه لها بعد الدخول */
         try { sessionStorage.setItem('edara_after_login', location.hash || '#/'); } catch (e) { }
-        location.hash = '#/start'; return;
+        /* بنحوّل للدخول بس لو لسه على نفس المسار — عشان ما نخطفش تنقّل أحدث */
+        if ((location.hash || '#/') === (h0 ? '#/' + h0 : '#/')) location.hash = '#/start';
+        return;
       }
       let html = '';
       let st = S.profile && S.profile.status;
