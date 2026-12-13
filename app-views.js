@@ -4,17 +4,38 @@
   const { DB, CFG } = window.Edara;
   const V = {};
 
-  /* «تذكرني»: بيحفظ الإيميل وكلمة المرور على الجهاز نفسه بس (مش في قاعدة البيانات)، وبيملّي بيهم شاشة الدخول */
+  /* «تذكرني»: بنحفظ الإيميل بس عشان نملّي الخانة — مفيش أي كلمة مرور بتتخزن على الجهاز.
+     البقاء مسجّل داخل بيجي من جلسة Supabase نفسها (توكن بيجدّد نفسه)، مش من الباسورد. */
   U.savedLogin = function () {
-    try { return { email: localStorage.getItem('edara_last_email') || '', pass: localStorage.getItem('edara_last_pass') || '' }; }
+    try { return { email: localStorage.getItem('edara_last_email') || '', pass: '' }; }
     catch (e) { return { email: '', pass: '' }; }
   };
-  U.saveLogin = function (email, pass) {
-    try { localStorage.setItem('edara_last_email', email || ''); localStorage.setItem('edara_last_pass', pass || ''); } catch (e) { }
+  U.saveLogin = function (email) {
+    try { localStorage.setItem('edara_last_email', email || ''); localStorage.removeItem('edara_last_pass'); } catch (e) { }
   };
   U.clearSavedLogin = function () {
     try { localStorage.removeItem('edara_last_email'); localStorage.removeItem('edara_last_pass'); } catch (e) { }
   };
+  /* النسخ القديمة كانت بتحفظ كلمة مرور المالك كنص صريح في localStorage.
+     بنمسح أي قيمة زي دي من أي جهاز أول ما التطبيق يفتح، من غير ما ننقلها لحتة تانية. */
+  U.scrubPasswords = function () {
+    try {
+      const kill = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k === 'edara_last_pass') { kill.push(k); continue; }
+        if (/pass/i.test(k) && !/^sb-/.test(k) && !/auth-token/.test(k)) kill.push(k);
+      }
+      kill.forEach(k => localStorage.removeItem(k));
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (!k) continue;
+        if (k === 'edara_last_pass' || (/pass/i.test(k) && !/^sb-/.test(k) && !/auth-token/.test(k))) sessionStorage.removeItem(k);
+      }
+    } catch (e) { }
+  };
+  U.scrubPasswords();
 
   function subIcon(s) {
     const ic = ICONS[s.icon] || I.book;
@@ -103,7 +124,7 @@
       '<div class="row between" style="margin-bottom:16px"><h2>تسجيل الدخول</h2><span class="chip">' + I.user + ' طالب</span></div>' +
       '<form id="loginForm">' +
       '<div class="field"><label>البريد الإلكتروني أو الموبايل</label><input name="email" type="text" autocomplete="username" placeholder="ahmed@example.com" value="' + esc(U.savedLogin().email) + '"></div>' +
-      '<div class="field"><label>كلمة المرور</label><div class="pwwrap"><input name="password" type="password" autocomplete="current-password" placeholder="••••••••" value="' + esc(U.savedLogin().pass) + '"><button type="button" class="eye" data-eye="password" aria-label="إظهار كلمة المرور">' + I.eye + '</button></div></div>' +
+      '<div class="field"><label>كلمة المرور</label><div class="pwwrap"><input name="password" type="password" autocomplete="current-password" placeholder="••••••••"><button type="button" class="eye" data-eye="password" aria-label="إظهار كلمة المرور">' + I.eye + '</button></div></div>' +
       '<div class="checkline"><label><input type="checkbox" name="remember" checked> تذكرني على هذا الجهاز</label><a href="#/forgot">نسيت كلمة المرور؟</a></div>' +
       '<button class="btn btn-primary" type="submit">دخول</button>' +
       '</form>' +
@@ -128,7 +149,7 @@
         if (!s) throw new Error('مش قادر أفتح الجلسة، جرّب تاني');
         if (U.resetUserState) U.resetUserState();
         S.user = s.user; S.profile = s.profile;
-        if (f.remember && f.remember.checked) U.saveLogin(f.email.value.trim(), f.password.value);
+        if (f.remember && f.remember.checked) U.saveLogin(f.email.value.trim());
         else U.clearSavedLogin();
         let target = null;
         try { target = sessionStorage.getItem('edara_after_login'); sessionStorage.removeItem('edara_after_login'); } catch (e) { }
