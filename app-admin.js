@@ -429,9 +429,9 @@
         '<button class="btn btn-danger btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '">حذف الحساب</button>' +
         '</div>') + '</div>';
     return A.wrap(
-      '<div class="tiles"><div class="tile"><div class="n">' + ar(students.length) + '</div><div class="l">مستخدم مسجل</div></div>' +
+      '<div class="tiles"><div class="tile"><div class="n">' + ar(rows.length) + '</div><div class="l">مستخدم مسجل</div></div>' +
       '<div class="tile"><div class="n">' + ar(pending.length) + '</div><div class="l">في الانتظار</div></div>' +
-      '<div class="tile"><div class="n">' + ar(approved.filter(r => r.role !== 'owner').length) + '</div><div class="l">مقبول</div></div></div>' +
+      '<div class="tile"><div class="n">' + ar(approved.length) + '</div><div class="l">مقبول</div></div></div>' +
       (pending.length ? '<div class="section-title"><h2>طلبات في الانتظار (' + ar(pending.length) + ')</h2></div><div>' + pending.map(row).join('') + '</div>' : '') +
       '<div class="section-title"><h2>كل المستخدمين (' + ar(rows.length) + ')</h2></div>' +
       (rows.length ? rows.map(row).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>لسه مفيش مستخدمين</div></div>') +
