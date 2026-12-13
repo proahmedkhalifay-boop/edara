@@ -49,21 +49,18 @@
 
   A.dashboard = async function () {
     /* الطلبات بتاخد الإيميل من دالة المالك — قبل كده كانت بتطلع «اسم —» من غير إيميل */
-    const [subs, students, attempts, users] = await Promise.all([
+    const [subs, students, attempts] = await Promise.all([
       DB.subjects(),
-      DB.students().catch(() => []),
-      DB.allAttempts().catch(() => []),
-      DB.listUsers().catch(() => [])
+      DB.listStudents().catch(() => []),
+      DB.allAttempts().catch(() => [])
     ]);
-    const people = (users && users.length) ? users : students;
     const qn = (await Promise.all(subs.map(s => DB.subjectQuestions(s.id).catch(() => [])))).reduce((n, l) => n + l.length, 0);
-    const pendingRows = people.filter(x => x.role !== 'owner' && x.status && x.status !== 'approved');
-    const tiles = [[subs.length, 'مواد'], [people.filter(x => x.role !== 'owner').length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
-    const usersBtn = '<a class="btn btn-primary" href="#/owner/users" style="margin-top:14px;width:100%;justify-content:center">' + I.users + ' المستخدمون والموافقات</a>';
-    const bell = pendingRows.length ? '<a class="bell chip glass" href="#/owner/users/pending" title="طلبات في الانتظار">' + I.bell + '<span class="bd">' + ar(pendingRows.length) + '</span></a>' : '';
-    const pendingBlock = pendingRows.length ? ('<a class="card" href="#/owner/users" style="display:block;margin-top:14px;background:#fff8e8;border:1px solid #f3e2b8"><div class="row between"><b style="font-size:14px">' + ar(pendingRows.length) + ' طلب تسجيل في الانتظار</b><span class="chip amber">موافقة مطلوبة</span></div><div class="small" style="margin-top:8px;line-height:1.9">' + pendingRows.slice(0, 5).map(r => esc(r.name || 'بدون اسم') + ' — ' + esc(r.email || '')).join('<br>') + '</div><div class="small" style="margin-top:8px;color:#4f46e5;font-weight:700">افتح المستخدمين للموافقة أو الرفض</div></a>') : '';
+    const tiles = [[subs.length, 'مواد'], [students.length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
+    const usersBtn = '<a class="btn btn-primary" href="#/owner/users" style="margin-top:14px;width:100%;justify-content:center">' + I.users + ' الأشخاص المسجلين</a>';
+    const bell = '';
+    const pendingBlock = '';
     const menu = [
-      ['#/owner/users', 'المستخدمون والموافقات', I.users],
+      ['#/owner/users', 'الأشخاص المسجلين', I.users],
       ['#/owner/students', 'الطلاب والاشتراكات', I.users],
       ['#/owner/subjects', 'المواد والدكاترة', I.layers],
       ['#/owner/questions', 'بنك الأسئلة', I.edit],
@@ -83,14 +80,13 @@
   };
 
   A.students = async function () {
-    const rows = await DB.students().catch(() => []);
-    const list = rows.filter(r => r.role !== 'owner');
+    const list = await DB.listStudents().catch(() => []);
     return wrap('<div class="section-title"><h2>الطلاب (' + ar(list.length) + ')</h2></div>' +
       (list.length ? '<div class="rows">' + list.map(r =>
         '<div class="lrow"><span class="ic">' + I.user + '</span><div class="tx"><div class="a">' + esc(r.name || 'بدون اسم') + '</div>' +
-        '<div class="b">' + esc(r.email || '') + ' · ' + U.fmtDate(r.created_at) + '</div></div></div>').join('') + '</div>'
+        '<div class="b">@' + esc(r.username || '') + ' · ' + U.fmtDate(r.created_at) + '</div></div></div>').join('') + '</div>'
         : '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.layers + '</div>لسه مفيش طلبة مسجلين</div></div>') +
-      '<div class="small muted" style="margin-top:12px">الطالب بيعمل حسابه بنفسه من شاشة «إنشاء حساب طالب جديد».</div>', 'الطلاب والاشتراكات');
+      '<div class="small muted" style="margin-top:12px">الطالب بيدخل بنفسه من شاشة «ادخل باسمك» — من غير باسورد.</div>', 'الطلاب والاشتراكات');
   };
 
   A.results = async function () {
@@ -424,116 +420,38 @@
 
   /* ---------------- المستخدمون: الموافقة والحذف ---------------- */
   A.users = async function (filter) {
-    const rows = await DB.listUsers().catch(() => []);
-    const pending = rows.filter(r => r.status === 'pending');
-    const approved = rows.filter(r => r.status === 'approved');
-    const f = (filter === 'all' || filter === 'pending' || filter === 'approved') ? filter : '';
-    const chip = st => st === 'approved' ? '<span class="chip green">مقبول</span>' : st === 'rejected' ? '<span class="chip gray">مرفوض</span>' : '<span class="chip amber">في الانتظار</span>';
-    const row = (r, mode) => {
-      const isOwner = r.role === 'owner';
-      const delBtn = '<button class="btn ' + (isOwner ? 'btn-outline' : 'btn-danger') + ' btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '"' + (isOwner ? ' data-owner="1" style="opacity:.6"' : '') + '>' + I.trash + ' حذف</button>';
-      const showDel = mode !== 'pending' && !isOwner;
-      const showApprove = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'approved');
-      const showReject = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'rejected');
-      const resetBtn = (!isOwner && r.email) ? '<button class="btn btn-outline btn-sm" data-reset="' + esc(r.email) + '" data-name="' + esc(r.name || '') + '">' + I.edit + ' كلمة مرور جديدة</button>' : '';
+    const rows = await DB.listStudents().catch(() => []);
+    const f = (filter === 'all') ? 'all' : '';
+    const row = (r) => {
       return '<div class="card" style="margin-bottom:10px">' +
         '<div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0;flex:1">' +
         '<div style="font-weight:800;font-size:13.5px">' + esc(r.name || 'بدون اسم') + '</div>' +
         '<div class="small muted" style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<span style="word-break:break-all">' + esc(r.email || '') + '</span>' + (showDel ? delBtn : (isOwner ? '<span class="small muted" style="opacity:.75">مش بيتحذف</span>' : '')) + '</div>' +
-        '<div class="small muted" style="margin-top:4px">' + (isOwner ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div>' +
-        '</div>' + chip(r.status) + '</div>' +
-        ((showApprove || showReject || resetBtn) ?
-          '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
-          (showApprove ? '<button class="btn btn-primary btn-sm" data-approve="' + r.id + '">' + I.check + ' موافقة</button>' : '') +
-          (showReject ? '<button class="btn btn-outline btn-sm" data-reject="' + r.id + '">' + I.x + ' رفض</button>' : '') +
-          resetBtn +
-          '</div>' : '') + '</div>';
+        '<span style="word-break:break-all;direction:ltr">@' + esc(r.username || '') + '</span>' +
+        '<button class="btn btn-danger btn-sm" data-del="' + esc(r.id || '') + '" data-name="' + esc(r.name || '') + '" data-user="' + esc(r.username || '') + '">' + I.trash + ' حذف</button></div>' +
+        '<div class="small muted" style="margin-top:4px">' + ar(r.attempts || 0) + ' اختبار · سجل ' + U.fmtDate(r.created_at) + (r.last_seen ? ' · آخر دخول ' + U.fmtDate(r.last_seen) : '') + '</div>' +
+        '</div></div></div>';
     };
-    const tile = (href, n, label, on) => '<a class="tile tile-link' + (on ? ' on' : '') + '" href="' + href + '"><div class="n">' + ar(n) + '</div><div class="l">' + label + '</div></a>';
     const tiles = '<div class="tiles">' +
-      tile('#/owner/users/all', rows.length, 'مستخدم مسجل', f === 'all') +
-      tile('#/owner/users/pending', pending.length, 'في الانتظار', f === 'pending') +
-      tile('#/owner/users/approved', approved.length, 'مقبول', f === 'approved') + '</div>';
-    let body = '';
-    if (f) {
-      const list = f === 'pending' ? pending : f === 'approved' ? approved : rows;
-      const mode = f === 'pending' ? 'pending' : 'delete';
-      const title = f === 'pending' ? 'إيميلات في الانتظار' : f === 'approved' ? 'إيميلات مقبولة' : 'كل الإيميلات المسجلة';
-      body = '<div class="section-title"><h2>' + title + ' (' + ar(list.length) + ')</h2></div>' +
-        (list.length ? list.map(r => row(r, mode)).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>مفيش حسابات هنا</div></div>') +
-        '<a class="btn btn-outline" href="#/owner/users" style="margin-top:14px">رجوع للمستخدمين</a>';
-    } else {
-      body = (pending.length ? '<div class="section-title"><h2>طلبات في الانتظار (' + ar(pending.length) + ')</h2></div><div>' + pending.map(r => row(r, 'pending')).join('') + '</div>' : '') +
-        '<div class="section-title"><h2>كل المستخدمين (' + ar(rows.length) + ')</h2></div>' +
-        (rows.length ? rows.map(r => row(r, 'default')).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>لسه مفيش مستخدمين</div></div>') +
-        '<div class="callout amber" style="margin-top:14px"><div class="h">قبل الحذف</div>حذف حساب بيشيل معاه كل نتايج الطالب وتقدمه وأسئلته المعلّمة. مش بيترجع.</div>' +
-        '<a class="btn btn-outline" href="#/owner/dashboard" style="margin-top:14px">رجوع للوحة</a>';
-    }
-    return A.wrap(tiles + '<div class="small muted" style="margin:10px 2px 0;text-align:center">دوس على أي مربع تشوف الحسابات اللي جواه</div>' + body, 'المستخدمون والموافقات');
+      '<a class="tile tile-link' + (f === 'all' ? ' on' : '') + '" href="#/owner/users/all"><div class="n">' + ar(rows.length) + '</div><div class="l">طالب مسجل</div></a></div>';
+    const list = rows;
+    const body = '<div class="section-title"><h2>الأشخاص المسجلين (' + ar(list.length) + ')</h2></div>' +
+      (list.length ? list.map(row).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>لسه مفيش حد سجل</div></div>') +
+      '<div class="callout amber" style="margin-top:14px"><div class="h">قبل الحذف</div>حذف طالب بيشيل معاه كل نتايجه وتقدمه وملاحظاته وأسئلته المعلّمة. مش بيترجع.</div>' +
+      '<a class="btn btn-outline" href="#/owner/dashboard" style="margin-top:14px">رجوع للوحة</a>';
+    return A.wrap(tiles + '<div class="small muted" style="margin:10px 2px 0;text-align:center">اسم المستخدم واسم الطالب قدام بعض، ومعاهم زرار الحذف</div>' + body, 'الأشخاص المسجلين');
   };
   A.bindUsers = function () {
-    document.querySelectorAll('[data-approve]').forEach(b => b.addEventListener('click', async () => {
-      b.disabled = true;
-      try { await DB.setUserStatus(b.dataset.approve, 'approved'); U.toast('تمت الموافقة'); U.route(); }
-      catch (e) { U.toast(e.message); b.disabled = false; }
-    }));
-    document.querySelectorAll('[data-reject]').forEach(b => b.addEventListener('click', async () => {
-      if (!confirm('ترفض طلب الحساب ده؟ مش هيقدر يدخل المواد.')) return;
-      b.disabled = true;
-      try { await DB.setUserStatus(b.dataset.reject, 'rejected'); U.toast('تم الرفض'); U.route(); }
-      catch (e) { U.toast(e.message); b.disabled = false; }
-    }));
     document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
-      const email = b.dataset.del, name = b.dataset.name || '';
-      if (b.dataset.owner === '1') { U.toast('مينفعش تحذف حساب صاحب المنصة'); return; }
-      const msg = 'حذف حساب ' + (name ? name + ' ' : '') + '(' + email + ') نهائيًا؟\n\nهيتشال معاه: كل نتايج الاختبارات، التقدم في الفصول، الأسئلة المعلّمة، ومراجعة الأخطاء. الخطوة دي مش بترجع.';
+      const id = b.dataset.del, name = b.dataset.name || '', uname = b.dataset.user || '';
+      if (!id) return;
+      const msg = 'حذف ' + (name || '') + ' (@' + uname + ') نهائيًا؟\n\nهيتشال معاه: كل نتايج الاختبارات، التقدم في الفصول، الملاحظات، الأسئلة المعلّمة، ومراجعة الأخطاء. الخطوة دي مش بترجع.';
       if (!confirm(msg)) return;
       b.disabled = true;
-      try { await DB.deleteUserByEmail(email); U.toast('اتحذف الحساب'); U.route(); }
+      try { await DB.deleteStudent(id); U.toast('اتحذف'); U.route(); }
       catch (e) { U.toast(e.message); b.disabled = false; }
     }));
-    document.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', async () => {
-      const email = b.dataset.reset, name = b.dataset.name || '';
-      if (!email) return;
-      if (!confirm('تعمل كلمة مرور جديدة لـ ' + (name || email) + '؟\n\nالكلمة القديمة هتبطل تشتغل فورًا، وانت اللي هتسلّم الجديدة للطالب.')) return;
-      b.disabled = true;
-      try {
-        const pw = A.tempPassword();
-        await DB.resetUserPassword(email, pw);
-        A.showPassword(name || email, email, pw);
-      } catch (e) { U.toast(e.message); }
-      b.disabled = false;
-    }));
   };
-  /* كلمة مرور مؤقتة سهلة القراءة على الواتساب (من غير حروف بتتلخبط) */
-  A.tempPassword = function () {
-    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-    const buf = new Uint8Array(8);
-    (window.crypto || window.msCrypto).getRandomValues(buf);
-    let s = '';
-    for (let i = 0; i < 8; i++) s += chars[buf[i] % chars.length];
-    return s;
-  };
-  A.showPassword = function (name, email, pw) {
-    let box = document.getElementById('pwBox');
-    const page = document.querySelector('.page') || document.body;
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'pwBox';
-      page.insertBefore(box, page.firstChild);
-    }
-    box.innerHTML = '<div class="card" style="margin:12px;background:#eef7f1;border:1px solid #bfe3cd">' +
-      '<div class="row between"><b style="font-size:14px">كلمة مرور جديدة لـ ' + esc(name) + '</b><span class="chip green">جاهزة</span></div>' +
-      '<div class="small muted" style="margin-top:8px;line-height:1.9">ابعت الكلمة دي للطالب وخلّيه يغيّرها بعد ما يدخل. مش هتظهر تاني بعد ما تسيب الصفحة.</div>' +
-      '<div class="field" id="pwVal" style="margin-top:10px;font-family:monospace;font-size:19px;letter-spacing:2px;text-align:center;direction:ltr">' + esc(pw) + '</div>' +
-      '<button class="btn btn-primary" id="pwCopy" style="margin-top:8px">انسخ كلمة المرور</button>' +
-      '<div class="small muted" style="margin-top:8px;direction:ltr;text-align:center">' + esc(email) + '</div></div>';
-    const cp = document.getElementById('pwCopy');
-    if (cp) cp.addEventListener('click', () => U.copyText(pw, cp));
-    box.scrollIntoView({ block: 'start' });
-  };
-
   A.route = async function (parts) {
     const render = U.render;
     const a = parts[0] || '', b = parts[1] || '', c = parts[2] || '';
