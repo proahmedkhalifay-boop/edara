@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '72819d',
-  buildTime: '13/12 06:16'
+  build: 'e06a05',
+  buildTime: '13/12 06:21'
 };
 
 ;
@@ -109,6 +109,8 @@ window.EDARA_CONFIG = {
   function opsSave(list) { try { localStorage.setItem(OPS_KEY, JSON.stringify(list)); } catch (e) { } }
   function queueOp(op) { const l = opsLoad(); l.push(op); opsSave(l); }
   const online = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+  /* لو الجهاز أوفلاين: منستناش الشبكة خالص، نقرأ من المتخزن على طول */
+  const offlineNow = () => (typeof navigator !== 'undefined' && navigator.onLine === false);
   /* بعد ما المحاولة توصل للسيرفر، بنشيل نسختها المحلية عشان ماتظهرش مرتين */
   function dropLocalAttempt(localId) {
     if (!localId) return;
@@ -223,6 +225,7 @@ window.EDARA_CONFIG = {
     async subjects() {
       if (cloud) {
         if (CC.subjects) return CC.subjects;
+        if (offlineNow()) return [];
         try {
           const { data, error } = await sb.from('subjects').select('*').order('sort');
           if (error) return [];
@@ -295,6 +298,7 @@ window.EDARA_CONFIG = {
         if (CC.chapters[subjectId]) return CC.chapters[subjectId];
         const stored = cGet('ch:' + subjectId);
         if (stored) { CC.chapters[subjectId] = stored; return stored; }
+        if (offlineNow()) return [];
         try {
           const { data, error } = await sb.from('chapters').select('*').eq('subject_id', subjectId).order('number');
           if (error) return [];
@@ -309,6 +313,7 @@ window.EDARA_CONFIG = {
         if (CC.questions[chapterId]) return CC.questions[chapterId];
         const stored = cGet('q:' + chapterId);
         if (stored) { CC.questions[chapterId] = stored; return stored; }
+        if (offlineNow()) return [];
         try {
           const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('sort');
           if (error) return [];
@@ -327,6 +332,11 @@ window.EDARA_CONFIG = {
           const out = [];
           ids.forEach(id => out.push(...CC.questions[id]));
           return out;
+        }
+        if (offlineNow()) {
+          const out0 = [];
+          ids.forEach(id => { const l = CC.questions[id]; if (l) out0.push(...l); });
+          return out0;
         }
         try {
           const { data, error } = await sb.from('questions').select('*').in('chapter_id', ids).order('sort');
@@ -355,6 +365,7 @@ window.EDARA_CONFIG = {
         if (complete) return m;
         const stored = cGet('counts');
         if (stored) return stored;
+        if (offlineNow()) return m;
         const { data, error } = await sb.from('questions').select('chapter_id, chapters(subject_id)');
         if (error) throw error;
         const out = {};
@@ -370,6 +381,7 @@ window.EDARA_CONFIG = {
     /* ---------------- progress ---------------- */
     async progress() {
       if (cloud) {
+        if (offlineNow()) { try { return JSON.parse(localStorage.getItem('edara_progress_v1') || '{}'); } catch (e0) { return {}; } }
         try {
           const { data, error } = await sb.from('progress').select('chapter_id,percent');
           if (error) throw error;
@@ -394,6 +406,7 @@ window.EDARA_CONFIG = {
     /* ---------------- flags ---------------- */
     async flags() {
       if (cloud) {
+        if (offlineNow()) { try { return JSON.parse(localStorage.getItem('edara_flags_v1') || '[]'); } catch (e0) { return []; } }
         try {
           const { data, error } = await sb.from('flags').select('question_id');
           if (error) throw error;
@@ -442,6 +455,7 @@ window.EDARA_CONFIG = {
     },
     async attempts() {
       if (cloud) {
+        if (offlineNow()) { try { return JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]'); } catch (e0) { return []; } }
         try {
           const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: false });
           if (error) throw error;
@@ -628,7 +642,7 @@ window.EDARA_CONFIG = {
   const PLAN_KEY = 'edara_plans_v1';
   function plansLocal() { try { return JSON.parse(localStorage.getItem(PLAN_KEY) || '{}'); } catch (e) { return {}; } }
   DB.plans = async function () {
-    if (cloud) {
+    if (cloud && !offlineNow()) {
       try {
         const { data, error } = await sb.from('plans').select('subject_id,exam_date');
         if (error) throw error;
@@ -655,7 +669,7 @@ window.EDARA_CONFIG = {
   function notesLocal() { try { return JSON.parse(localStorage.getItem(NOTE_KEY) || '{}'); } catch (e) { return {}; } }
   DB.chapterNote = async function (chapterId) {
     const local = notesLocal()[chapterId] || null;
-    if (cloud) {
+    if (cloud && !offlineNow()) {
       try {
         const { data, error } = await sb.from('notes').select('body,highlights').eq('chapter_id', chapterId).maybeSingle();
         if (error) throw error;
