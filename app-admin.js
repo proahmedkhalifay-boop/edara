@@ -3,11 +3,12 @@
   const U = window.EdaraUI, { S, I, ar, pct, esc } = U;
   const { DB } = window.Edara;
   const A = {};
-  function wrap(inner, title, back) {
+  function wrap(inner, title, back, head) {
     return '<div class="page nonav" style="padding-bottom:30px">' +
       '<div style="background:linear-gradient(150deg,#1b2a63,#2c3c85);color:#fff;padding:16px 18px 22px;border-radius:0 0 26px 26px">' +
       '<div class="row between"><a class="chip glass" href="' + (back || '#/owner/dashboard') + '">' + I.lock + ' مدخل المالك</a>' +
-      '<span class="small" style="color:rgba(255,255,255,.7)">' + esc(window.Edara.CFG.appName) + ' ' + window.Edara.CFG.year + '</span></div>' +
+      '<div class="row" style="gap:8px;align-items:center">' + (head || '') +
+      '<span class="small" style="color:rgba(255,255,255,.7)">' + esc(window.Edara.CFG.appName) + ' ' + window.Edara.CFG.year + '</span></div></div>' +
       '<h1 style="font-size:22px;margin-top:14px">' + title + '</h1></div>' +
       '<div class="pad" style="margin-top:16px">' + inner + '</div></div>';
   }
@@ -54,6 +55,7 @@
     const pendingRows = students.filter(x => x.role !== 'owner' && x.status && x.status !== 'approved');
     const tiles = [[subs.length, 'مواد'], [students.filter(x => x.role !== 'owner').length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
     const usersBtn = '<a class="btn btn-primary" href="#/owner/users" style="margin-top:14px;width:100%;justify-content:center">' + I.users + ' المستخدمون والموافقات</a>';
+    const bell = pendingRows.length ? '<a class="bell chip glass" href="#/owner/users/pending" title="طلبات في الانتظار">' + I.bell + '<span class="bd">' + ar(pendingRows.length) + '</span></a>' : '';
     const pendingBlock = pendingRows.length ? ('<a class="card" href="#/owner/users" style="display:block;margin-top:14px;background:#fff8e8;border:1px solid #f3e2b8"><div class="row between"><b style="font-size:14px">' + ar(pendingRows.length) + ' طلب تسجيل في الانتظار</b><span class="chip amber">موافقة مطلوبة</span></div><div class="small" style="margin-top:8px;line-height:1.9">' + pendingRows.slice(0, 5).map(r => esc(r.name || 'بدون اسم') + ' — ' + esc(r.email || '')).join('<br>') + '</div><div class="small" style="margin-top:8px;color:#4f46e5;font-weight:700">افتح المستخدمين للموافقة أو الرفض</div></a>') : '';
     const menu = [
       ['#/owner/users', 'المستخدمون والموافقات', I.users],
@@ -72,7 +74,7 @@
       '<div class="card" style="margin-top:14px"><div class="row between"><b style="font-size:13.5px">حالة النظام</b><span class="chip ' + (DB.mode === 'cloud' ? 'green' : 'amber') + '">' + (DB.mode === 'cloud' ? 'متصل' : 'وضع تجربة') + '</span></div>' +
       '<div class="small muted" style="margin-top:6px">' + (DB.mode === 'cloud' ? 'البيانات بتتحفظ في قاعدة البيانات وكل الطلبة بيشوفوا نفس المحتوى.' : 'التعديلات مش بتتحفظ. اربط قاعدة البيانات عشان اللوحة تشتغل بجد.') + '</div></div>' +
       '<a class="btn btn-outline" href="#/login" style="margin-top:14px">' + I.logout + ' رجوع لتطبيق الطلبة</a>',
-      'لوحة تحكم صاحب المنصة');
+      'لوحة تحكم صاحب المنصة', undefined, bell);
   };
 
   A.students = async function () {
@@ -415,37 +417,52 @@
   };
 
   /* ---------------- المستخدمون: الموافقة والحذف ---------------- */
-  A.users = async function () {
+  A.users = async function (filter) {
     const rows = await DB.listUsers().catch(() => []);
     const pending = rows.filter(r => r.status === 'pending');
     const approved = rows.filter(r => r.status === 'approved');
-    const students = rows.filter(r => r.role !== 'owner');
+    const f = (filter === 'all' || filter === 'pending' || filter === 'approved') ? filter : '';
     const chip = st => st === 'approved' ? '<span class="chip green">مقبول</span>' : st === 'rejected' ? '<span class="chip gray">مرفوض</span>' : '<span class="chip amber">في الانتظار</span>';
-    const row = r => {
-      const delBtn = '<button class="btn ' + (r.role === 'owner' ? 'btn-outline' : 'btn-danger') + ' btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '"' + (r.role === 'owner' ? ' data-owner="1" style="opacity:.6"' : '') + '>' + I.trash + ' حذف</button>';
+    const row = (r, mode) => {
+      const isOwner = r.role === 'owner';
+      const delBtn = '<button class="btn ' + (isOwner ? 'btn-outline' : 'btn-danger') + ' btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '"' + (isOwner ? ' data-owner="1" style="opacity:.6"' : '') + '>' + I.trash + ' حذف</button>';
+      const showDel = mode !== 'pending';
+      const showApprove = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'approved');
+      const showReject = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'rejected');
       return '<div class="card" style="margin-bottom:10px">' +
         '<div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0;flex:1">' +
         '<div style="font-weight:800;font-size:13.5px">' + esc(r.name || 'بدون اسم') + '</div>' +
         '<div class="small muted" style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<span style="word-break:break-all">' + esc(r.email || '') + '</span>' + delBtn + '</div>' +
-        '<div class="small muted" style="margin-top:4px">' + (r.role === 'owner' ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div>' +
+        '<span style="word-break:break-all">' + esc(r.email || '') + '</span>' + (showDel ? delBtn : '') + '</div>' +
+        '<div class="small muted" style="margin-top:4px">' + (isOwner ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div>' +
         '</div>' + chip(r.status) + '</div>' +
-        (r.role === 'owner' ? '' :
+        ((showApprove || showReject) ?
           '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">' +
-          (r.status !== 'approved' ? '<button class="btn btn-primary btn-sm" data-approve="' + r.id + '">موافقة</button>' : '') +
-          (r.status !== 'rejected' ? '<button class="btn btn-outline btn-sm" data-reject="' + r.id + '">رفض</button>' : '') +
-          '</div>') + '</div>';
+          (showApprove ? '<button class="btn btn-primary btn-sm" data-approve="' + r.id + '">' + I.check + ' موافقة</button>' : '') +
+          (showReject ? '<button class="btn btn-outline btn-sm" data-reject="' + r.id + '">' + I.x + ' رفض</button>' : '') +
+          '</div>' : '') + '</div>';
     };
-    return A.wrap(
-      '<div class="tiles"><div class="tile"><div class="n">' + ar(rows.length) + '</div><div class="l">مستخدم مسجل</div></div>' +
-      '<div class="tile"><div class="n">' + ar(pending.length) + '</div><div class="l">في الانتظار</div></div>' +
-      '<div class="tile"><div class="n">' + ar(approved.length) + '</div><div class="l">مقبول</div></div></div>' +
-      (pending.length ? '<div class="section-title"><h2>طلبات في الانتظار (' + ar(pending.length) + ')</h2></div><div>' + pending.map(row).join('') + '</div>' : '') +
-      '<div class="section-title"><h2>كل المستخدمين (' + ar(rows.length) + ')</h2></div>' +
-      (rows.length ? rows.map(row).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>لسه مفيش مستخدمين</div></div>') +
-      '<div class="callout amber" style="margin-top:14px"><div class="h">قبل الحذف</div>حذف حساب بيشيل معاه كل نتايج الطالب وتقدمه وأسئلته المعلّمة. مش بيترجع.</div>' +
-      '<a class="btn btn-outline" href="#/owner/dashboard" style="margin-top:14px">رجوع للوحة</a>',
-      'المستخدمون والموافقات');
+    const tile = (href, n, label, on) => '<a class="tile tile-link' + (on ? ' on' : '') + '" href="' + href + '"><div class="n">' + ar(n) + '</div><div class="l">' + label + '</div></a>';
+    const tiles = '<div class="tiles">' +
+      tile('#/owner/users/all', rows.length, 'مستخدم مسجل', f === 'all') +
+      tile('#/owner/users/pending', pending.length, 'في الانتظار', f === 'pending') +
+      tile('#/owner/users/approved', approved.length, 'مقبول', f === 'approved') + '</div>';
+    let body = '';
+    if (f) {
+      const list = f === 'pending' ? pending : f === 'approved' ? approved : rows;
+      const mode = f === 'pending' ? 'pending' : 'delete';
+      const title = f === 'pending' ? 'إيميلات في الانتظار' : f === 'approved' ? 'إيميلات مقبولة' : 'كل الإيميلات المسجلة';
+      body = '<div class="section-title"><h2>' + title + ' (' + ar(list.length) + ')</h2></div>' +
+        (list.length ? list.map(r => row(r, mode)).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>مفيش حسابات هنا</div></div>') +
+        '<a class="btn btn-outline" href="#/owner/users" style="margin-top:14px">رجوع للمستخدمين</a>';
+    } else {
+      body = (pending.length ? '<div class="section-title"><h2>طلبات في الانتظار (' + ar(pending.length) + ')</h2></div><div>' + pending.map(r => row(r, 'pending')).join('') + '</div>' : '') +
+        '<div class="section-title"><h2>كل المستخدمين (' + ar(rows.length) + ')</h2></div>' +
+        (rows.length ? rows.map(r => row(r, 'default')).join('') : '<div class="card"><div class="empty"><div class="em">' + I.users + '</div>لسه مفيش مستخدمين</div></div>') +
+        '<div class="callout amber" style="margin-top:14px"><div class="h">قبل الحذف</div>حذف حساب بيشيل معاه كل نتايج الطالب وتقدمه وأسئلته المعلّمة. مش بيترجع.</div>' +
+        '<a class="btn btn-outline" href="#/owner/dashboard" style="margin-top:14px">رجوع للوحة</a>';
+    }
+    return A.wrap(tiles + '<div class="small muted" style="margin:10px 2px 0;text-align:center">دوس على أي مربع تشوف الحسابات اللي جواه</div>' + body, 'المستخدمون والموافقات');
   };
   A.bindUsers = function () {
     document.querySelectorAll('[data-approve]').forEach(b => b.addEventListener('click', async () => {
@@ -479,7 +496,7 @@
       if (!isOwner) { render(A.login(), true); A.bindLogin(); return; }
       if (a === 'dashboard') { render(await A.dashboard()); return; }
       if (a === 'students') { render(await A.students()); return; }
-      if (a === 'users') { render(await A.users()); A.bindUsers(); return; }
+      if (a === 'users') { render(await A.users(b)); A.bindUsers(); return; }
       if (a === 'results') { render(await A.results()); return; }
       if (a === 'subjects') { render(await A.subjects()); return; }
       if (a === 'subject') { render(await A.subjectEdit(b)); return; }
