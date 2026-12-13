@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="55b83b 13/12 09:23">
+<meta name="edara-build" content="7f85bd 13/12 09:27">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -192,7 +192,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
 .chapter .mm{font-size:12px;color:var(--muted);margin-top:2px}
 
 .tabs{display:flex;background:#eceffa;border-radius:16px;padding:4px;gap:4px}
-.tabs button{flex:1;padding:11px 6px;border-radius:12px;font-weight:700;font-size:13.5px;color:#6b7590;transition:.2s}
+.tabs{overflow:hidden}
+.tabs button{flex:1;min-width:0;padding:11px 4px;border-radius:12px;font-weight:700;font-size:12.5px;color:#6b7590;transition:.2s;white-space:nowrap}
 .tabs button.on{background:#fff;color:var(--indigo);box-shadow:0 4px 12px rgba(23,35,80,.1)}
 
 .callout{border-radius:16px;padding:14px 15px;font-size:13.5px;line-height:1.85}
@@ -318,7 +319,7 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
 <div class="app" id="app"><div class="loading"><div class="spinner"></div><br>جاري التحميل…</div></div>
 <script type="application/json" id="seedContent"></script>
 <script src="supabase.js"></script>
-<script src="app-core.js?h=34c99247"></script>
+<script src="app-core.js?h=ea42dab0"></script>
 <script src="app-views.js?h=78ec81af"></script>
 <script src="app-admin.js?h=05766041"></script>
 </body>
