@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="18339a 13/12 01:59">
+<meta name="edara-build" content="3e4b63 13/12 01:59">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -296,7 +296,7 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '18339a',
+  build: '3e4b63',
   buildTime: '13/12 01:59'
 };
 
@@ -328,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=cb20e5deab', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=5524d2cb32', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -416,6 +416,13 @@ window.EDARA_CONFIG = {
   }
   /* تنظيف الكاش القديم (كان بلوك واحد كبير) بعد تقسيمه */
   try { localStorage.removeItem('edara_content_v1'); } catch (e) { }
+  /* محاولات محلية اتزامنت خلاص مالهاش لازمة: بنسيب اللي لسه في الطابور بس */
+  try {
+    const ids = new Set(opsLoad().filter(o => o.t === 'attempt' && o.localId).map(o => o.localId));
+    const list = JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]');
+    const kept = list.filter(x => ids.has(x.id));
+    if (kept.length !== list.length) localStorage.setItem('edara_attempts_v1', JSON.stringify(kept));
+  } catch (e) { }
 
   const DB = {
     mode: cloud ? 'cloud' : 'demo',
