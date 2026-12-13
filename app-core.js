@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'f2cab3',
-  buildTime: '13/12 08:24'
+  build: '29d0e0',
+  buildTime: '13/12 08:32'
 };
 
 ;
@@ -33,6 +33,13 @@ window.EDARA_CONFIG = {
     removeItem(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { } }
   };
   if (cloud) sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { storage: authStore, persistSession: true, autoRefreshToken: true } });
+
+  /* صاحب البيانات اللي في الذاكرة: كل قراءة بتتقيّد بالحساب الحالي، والكاش المحلي
+     بيتخزن باسم صاحبه — عشان حساب جديد على نفس الجهاز ميشوفش بيانات اللي قبله.
+     (المالك كان بيقرا تقدم كل الطلبة مع بعض لأن قاعدة الأمان بتسمح له بكل الصفوف.) */
+  let CUR_UID = '';
+  const setUid = u => { CUR_UID = u || ''; return CUR_UID; };
+  const uk = base => (CUR_UID ? base + ':' + CUR_UID : base);
 
   function readDemo() {
     try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; }
@@ -174,6 +181,7 @@ window.EDARA_CONFIG = {
           await sb.auth.signOut();
           return null;
         }
+        setUid(data.session.user.id);
         const p = await this.profile();
         return { user: data.session.user, profile: p };
       }
@@ -186,6 +194,7 @@ window.EDARA_CONFIG = {
       if (!d.session) return null;
       if (d.remember === false && !sessionStorage.getItem('edara_live')) { d.session = null; writeDemo(d); return null; }
       const u = d.users.find(x => x.id === d.session) || { id: d.session, name: 'طالب تجربة', email: '', role: 'owner' };
+      setUid(u.id);
       return { user: { id: u.id, email: u.email }, profile: u };
     },
     async profile() {
@@ -207,12 +216,13 @@ window.EDARA_CONFIG = {
           if (prev === null) localStorage.removeItem('edara_remember'); else localStorage.setItem('edara_remember', prev);
           throw new Error(translateAuth(error.message));
         }
+        try { const { data: su } = await sb.auth.getUser(); setUid(su && su.user && su.user.id); } catch (e) { setUid(''); }
         return;
       }
       const d = demo();
       const u = d.users.find(x => x.email === email.trim().toLowerCase());
       if (!u || u.password !== password) throw new Error('البريد أو كلمة المرور غلط');
-      d.session = u.id; d.remember = keep; writeDemo(d);
+      d.session = u.id; d.remember = keep; writeDemo(d); setUid(u.id);
       if (!keep) sessionStorage.setItem('edara_live', '1'); else sessionStorage.removeItem('edara_live');
     },
     async signUp(name, email, password, remember) {
@@ -232,6 +242,7 @@ window.EDARA_CONFIG = {
       if (!keep) sessionStorage.setItem('edara_live', '1');
     },
     async signOut() {
+      setUid('');
       sessionStorage.removeItem('edara_live');
       if (cloud) { await sb.auth.signOut(); return; }
       const d = demo(); d.session = null; d.remember = true; writeDemo(d);
@@ -401,15 +412,17 @@ window.EDARA_CONFIG = {
     /* ---------------- progress ---------------- */
     async progress() {
       if (cloud) {
-        if (offlineNow()) { try { return JSON.parse(localStorage.getItem('edara_progress_v1') || '{}'); } catch (e0) { return {}; } }
+        const key = uk('edara_progress_v1');
+        if (offlineNow()) { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch (e0) { return {}; } }
         try {
-          const { data, error } = await sb.from('progress').select('chapter_id,percent');
+          if (!CUR_UID) return {};
+          const { data, error } = await sb.from('progress').select('chapter_id,percent').eq('user_id', CUR_UID);
           if (error) throw error;
           const m = {}; (data || []).forEach(r => m[r.chapter_id] = r.percent);
-          try { localStorage.setItem('edara_progress_v1', JSON.stringify(m)); } catch (e) { }
+          try { localStorage.setItem(key, JSON.stringify(m)); } catch (e) { }
           return m;
         } catch (e) {
-          try { return JSON.parse(localStorage.getItem('edara_progress_v1') || '{}'); } catch (e2) { return {}; }
+          try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch (e2) { return {}; }
         }
       }
       return demo().progress;
@@ -426,15 +439,17 @@ window.EDARA_CONFIG = {
     /* ---------------- flags ---------------- */
     async flags() {
       if (cloud) {
-        if (offlineNow()) { try { return JSON.parse(localStorage.getItem('edara_flags_v1') || '[]'); } catch (e0) { return []; } }
+        const key = uk('edara_flags_v1');
+        if (offlineNow()) { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e0) { return []; } }
         try {
-          const { data, error } = await sb.from('flags').select('question_id');
+          if (!CUR_UID) return [];
+          const { data, error } = await sb.from('flags').select('question_id').eq('user_id', CUR_UID);
           if (error) throw error;
           const ids = (data || []).map(r => r.question_id);
-          try { localStorage.setItem('edara_flags_v1', JSON.stringify(ids)); } catch (e) { }
+          try { localStorage.setItem(key, JSON.stringify(ids)); } catch (e) { }
           return ids;
         } catch (e) {
-          try { return JSON.parse(localStorage.getItem('edara_flags_v1') || '[]'); } catch (e2) { return []; }
+          try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e2) { return []; }
         }
       }
       return demo().flags;
@@ -442,9 +457,10 @@ window.EDARA_CONFIG = {
     async toggleFlag(questionId, on) {
       if (cloud) {
         try {
-          const cached = JSON.parse(localStorage.getItem('edara_flags_v1') || '[]');
+          const fkey = uk('edara_flags_v1');
+          const cached = JSON.parse(localStorage.getItem(fkey) || '[]');
           const set = new Set(cached); on ? set.add(questionId) : set.delete(questionId);
-          localStorage.setItem('edara_flags_v1', JSON.stringify([...set]));
+          localStorage.setItem(fkey, JSON.stringify([...set]));
         } catch (e) { }
         try { await this._toggleFlagRemote(questionId, on); }
         catch (e) { queueOp({ t: 'flag', questionId, on }); }
@@ -475,15 +491,17 @@ window.EDARA_CONFIG = {
     },
     async attempts() {
       if (cloud) {
-        if (offlineNow()) { try { return JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]'); } catch (e0) { return []; } }
+        const key = uk('edara_attempts_v1');
+        if (offlineNow()) { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e0) { return []; } }
         try {
-          const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: false });
+          if (!CUR_UID) return [];
+          const { data, error } = await sb.from('attempts').select('*').eq('user_id', CUR_UID).order('created_at', { ascending: false });
           if (error) throw error;
           let local = [];
-          try { local = JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]'); } catch (e) { }
+          try { local = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) { }
           return (local || []).concat(data || []);
         } catch (e) {
-          try { return JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]'); } catch (e2) { return []; }
+          try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch (e2) { return []; }
         }
       }
       return demo().attempts.slice().sort((x, y) => (y.created_at || '').localeCompare(x.created_at || ''));
@@ -666,8 +684,9 @@ window.EDARA_CONFIG = {
     const { data, error } = await sb.from('attempts').insert(row).select().single();
     if (error) throw error;
     try {
-      const list = JSON.parse(localStorage.getItem('edara_attempts_v1') || '[]');
-      localStorage.setItem('edara_attempts_v1', JSON.stringify(list.filter(x => x.id !== data.id).slice(0, 200)));
+      const akey = uk('edara_attempts_v1');
+      const list = JSON.parse(localStorage.getItem(akey) || '[]');
+      localStorage.setItem(akey, JSON.stringify(list.filter(x => x.id !== data.id).slice(0, 200)));
     } catch (e) { }
     return data;
   };
@@ -832,7 +851,10 @@ window.EDARA_CONFIG = {
 
   DB.mistakes = async function () {
     if (cloud) {
-      const { data, error } = await sb.from('mistakes').select('question_id,due_at,streak');
+      /* مراجعة الأخطاء بتاعة الحساب الحالي بس */
+      const { data: me } = await sb.auth.getUser();
+      if (!me || !me.user) return [];
+      const { data, error } = await sb.from('mistakes').select('question_id,due_at,streak').eq('user_id', me.user.id);
       if (error) throw error; return data || [];
     }
     const d = rd(); return d.mistakes || [];
