@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '8614dc',
-  buildTime: '13/12 09:09'
+  build: '4118ec',
+  buildTime: '13/12 09:12'
 };
 
 ;
