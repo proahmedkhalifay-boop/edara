@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'effbd7',
-  buildTime: '13/12 02:23'
+  build: '9c3e9d',
+  buildTime: '13/12 05:40'
 };
 
 ;
@@ -475,17 +475,24 @@ window.EDARA_CONFIG = {
       }
       return demo().attempts;
     },
+    /* بعد أي تعديل من صاحب المنصة بنمسح الكاش المحلي عشان التغيير يبان فورًا */
+    invalidateContent() {
+      try { Object.keys(localStorage).forEach(k => { if (k.indexOf(CACHE_TAG) === 0) localStorage.removeItem(k); }); } catch (e) { }
+      CC.subjects = null;
+      Object.keys(CC.chapters).forEach(k => { delete CC.chapters[k]; });
+      Object.keys(CC.questions).forEach(k => { delete CC.questions[k]; });
+    },
     async saveSubject(s) {
       if (cloud) {
         const row = { slug: s.slug, name: s.name, doctor: s.doctor || '', icon: s.icon || 'book', color: s.color || 'blue', sort: s.sort || 0, exam_questions: s.exam_questions || 40, exam_minutes: s.exam_minutes || 60 };
-        if (s.id) { const { error } = await sb.from('subjects').update(row).eq('id', s.id); if (error) throw error; return s.id; }
+        if (s.id) { const { error } = await sb.from('subjects').update(row).eq('id', s.id); if (error) throw error; this.invalidateContent(); return s.id; }
         const { data, error } = await sb.from('subjects').insert(row).select().single();
-        if (error) throw error; return data.id;
+        if (error) throw error; this.invalidateContent(); return data.id;
       }
       throw new Error('وضع التجربة: التعديل محتاج ربط قاعدة البيانات');
     },
     async deleteSubject(id) {
-      const { error } = await sb.from('subjects').delete().eq('id', id); if (error) throw error;
+      const { error } = await sb.from('subjects').delete().eq('id', id); if (error) throw error; this.invalidateContent();
     },
     async chapterById(id) {
       if (cloud) {
@@ -518,18 +525,18 @@ window.EDARA_CONFIG = {
     },
     async saveChapter(c) {
       const row = { subject_id: c.subject_id, number: c.number, title: c.title, pages_from: c.pages_from || null, pages_to: c.pages_to || null, explain: c.explain || [], points: c.points || [] };
-      if (c.id) { const { error } = await sb.from('chapters').update(row).eq('id', c.id); if (error) throw error; return c.id; }
+      if (c.id) { const { error } = await sb.from('chapters').update(row).eq('id', c.id); if (error) throw error; this.invalidateContent(); return c.id; }
       const { data, error } = await sb.from('chapters').insert(row).select().single();
-      if (error) throw error; return data.id;
+      if (error) throw error; this.invalidateContent(); return data.id;
     },
-    async deleteChapter(id) { const { error } = await sb.from('chapters').delete().eq('id', id); if (error) throw error; },
+    async deleteChapter(id) { const { error } = await sb.from('chapters').delete().eq('id', id); if (error) throw error; this.invalidateContent(); },
     async saveQuestion(q) {
       const row = { chapter_id: q.chapter_id, type: q.type, prompt: q.prompt, options: q.options || [], answer: q.answer, points: q.points || 1, hint: q.hint || '', explanation: q.explanation || '', sort: q.sort || 0 };
-      if (q.id) { const { error } = await sb.from('questions').update(row).eq('id', q.id); if (error) throw error; return q.id; }
+      if (q.id) { const { error } = await sb.from('questions').update(row).eq('id', q.id); if (error) throw error; this.invalidateContent(); return q.id; }
       const { data, error } = await sb.from('questions').insert(row).select().single();
-      if (error) throw error; return data.id;
+      if (error) throw error; this.invalidateContent(); return data.id;
     },
-    async deleteQuestion(id) { const { error } = await sb.from('questions').delete().eq('id', id); if (error) throw error; },
+    async deleteQuestion(id) { const { error } = await sb.from('questions').delete().eq('id', id); if (error) throw error; this.invalidateContent(); },
 
     async importContent(rawPack) {
       if (!cloud) throw new Error('الاستيراد بيشتغل بعد ربط قاعدة البيانات');
