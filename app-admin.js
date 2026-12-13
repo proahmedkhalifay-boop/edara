@@ -3,6 +3,14 @@
   const U = window.EdaraUI, { S, I, ar, pct, esc } = U;
   const { DB } = window.Edara;
   const A = {};
+  /* رف التنقّل على الكمبيوتر: نفس رف التطبيق + مدخل اللوحة نفسه، عشان اللوحة
+     ما تبقاش طريق مسدود. الرف ده مخفي على الموبايل من الـ CSS، فاللوحة زي ما هي. */
+  function rail() {
+    const items = [['#/', 'الرئيسية', I.home], ['#/subjects', 'موادي', I.layers], ['#/exams', 'الاختبارات', I.edit], ['#/progress', 'تقدمي', I.chart], ['#/owner/dashboard', 'اللوحة', I.lock]];
+    return '<div class="nav-owner">' + items.map(([h, t, ic], i) =>
+      '<a href="' + h + '" class="' + (i === items.length - 1 ? 'on' : '') + '"><span class="nvi">' + ic + '</span><span>' + t + '</span></a>').join('') + '</div>';
+  }
+
   function wrap(inner, title, back, head) {
     return '<div class="page nonav" style="padding-bottom:30px">' +
       '<div style="background:linear-gradient(150deg,#1b2a63,#2c3c85);color:#fff;padding:16px 18px 22px;border-radius:0 0 26px 26px">' +
@@ -10,7 +18,7 @@
       '<div class="row" style="gap:8px;align-items:center">' + (head || '') +
       '<span class="small" style="color:rgba(255,255,255,.7)">' + esc(window.Edara.CFG.appName) + ' ' + window.Edara.CFG.year + '</span></div></div>' +
       '<h1 style="font-size:22px;margin-top:14px">' + title + '</h1></div>' +
-      '<div class="pad" style="margin-top:16px">' + inner + '</div></div>';
+      '<div class="pad" style="margin-top:16px">' + inner + '</div>' + rail() + '</div>';
   }
   A.wrap = wrap;
 
@@ -27,7 +35,7 @@
         '<button class="btn btn-primary" type="submit">دخول كمالك</button></form>' :
         '<div class="callout amber"><div class="h">وضع تجربة</div>قاعدة البيانات لسه مش مربوطة، فلوحة المالك هنا بتفتح للمعاينة بس والتعديلات مش بتتحفظ.</div>' +
         '<button class="btn btn-primary" id="demoOwner" style="margin-top:12px">دخول لوحة المالك (معاينة)</button>') +
-      '<div class="center small muted" style="margin-top:16px"><a href="#/login">رجوع لتسجيل دخول الطلبة</a></div>' +
+      '<div class="center small muted" style="margin-top:16px"><a href="#/start">رجوع لتسجيل دخول الطلبة</a></div>' +
       '</div></div>';
   };
   A.bindLogin = function () {
@@ -75,7 +83,7 @@
         '<a class="lrow" href="' + h + '"><span class="ic">' + ic + '</span><div class="tx"><div class="a">' + t + '</div></div><span class="chev">' + I.chev + '</span></a>').join('') + '</div>' +
       '<div class="card" style="margin-top:14px"><div class="row between"><b style="font-size:13.5px">حالة النظام</b><span class="chip ' + (DB.mode === 'cloud' ? 'green' : 'amber') + '">' + (DB.mode === 'cloud' ? 'متصل' : 'وضع تجربة') + '</span></div>' +
       '<div class="small muted" style="margin-top:6px">' + (DB.mode === 'cloud' ? 'البيانات بتتحفظ في قاعدة البيانات وكل الطلبة بيشوفوا نفس المحتوى.' : 'التعديلات مش بتتحفظ. اربط قاعدة البيانات عشان اللوحة تشتغل بجد.') + '</div></div>' +
-      '<a class="btn btn-outline" href="#/login" style="margin-top:14px">' + I.logout + ' رجوع لتطبيق الطلبة</a>',
+      '<a class="btn btn-outline owner-back" href="#/" style="margin-top:14px">' + I.logout + ' رجوع لتطبيق الطلبة</a>',
       'لوحة تحكم صاحب المنصة', undefined, bell);
   };
 
