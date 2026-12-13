@@ -64,8 +64,10 @@
         S.user = s.user; S.profile = s.profile;
         let target = null;
         try { target = sessionStorage.getItem('edara_after_login'); sessionStorage.removeItem('edara_after_login'); } catch (e) { }
-        if (target && target !== '#/login') location.hash = target;
-        else location.hash = (s.profile && s.profile.role === 'owner') ? '#/owner/dashboard' : '#/';
+        const isOwner = !!(s.profile && s.profile.role === 'owner');
+        const deep = !!(target && target !== '#/login' && target !== '#/' && target !== '#');
+        if (deep) location.hash = target;
+        else location.hash = isOwner ? '#/owner/dashboard' : '#/';
       } catch (err) {
         U.toast(err.message); b.disabled = false; b.textContent = 'دخول';
       }
@@ -139,7 +141,7 @@
     let html = '<div class="page">' +
       '<div class="topbar"><div class="row"><div class="avatar">' + esc(first.charAt(0)) + '</div>' +
       '<div class="greet"><span class="hi">' + hi + '</span><span class="nm">' + esc(name) + '</span></div></div>' +
-      '<div class="row" style="gap:8px"><a class="iconbtn" href="#/search">' + I.search + '</a><a class="iconbtn" href="#/me">' + I.user + '</a></div></div>' +
+      '<div class="row" style="gap:8px">' + ((S.profile && S.profile.role === 'owner') ? '<a class="iconbtn" href="#/owner/dashboard" title="لوحة المالك" aria-label="لوحة المالك">' + I.lock + '</a>' : '') + '<a class="iconbtn" href="#/search">' + I.search + '</a><a class="iconbtn" href="#/me">' + I.user + '</a></div></div>' +
       '<div class="pad">' +
       '<div class="statcard rise"><div class="grow"><div class="t">إجمالي تقدمك في الدبلوم</div>' +
       '<div class="s">' + ar(doneAll) + ' فصول مكتملة من ' + ar(totalAll) + ' — كمّل من حيث ما وقفت</div>' +
