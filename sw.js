@@ -1,5 +1,5 @@
-const CACHE='edara-9d241e';
-const FILES=['./','index.html','manifest.json','supabase.js','seed.b64','app-core.js?h=c4e03ab2','app-views.js?h=bb08ad8c','app-admin.js?h=f8a556b2'];
+const CACHE='edara-36b1a4';
+const FILES=['./','index.html','manifest.json','supabase.js','seed.b64','app-core.js?h=4ee21984','app-views.js?h=550c1634','app-admin.js?h=f8a556b2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
