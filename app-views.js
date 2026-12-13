@@ -51,7 +51,7 @@
       '<form id="loginForm">' +
       '<div class="field"><label>البريد الإلكتروني أو الموبايل</label><input name="email" type="text" autocomplete="username" placeholder="ahmed@example.com" value="' + esc(U.savedLogin().email) + '"></div>' +
       '<div class="field"><label>كلمة المرور</label><div class="pwwrap"><input name="password" type="password" autocomplete="current-password" placeholder="••••••••" value="' + esc(U.savedLogin().pass) + '"><button type="button" class="eye" data-eye="password" aria-label="إظهار كلمة المرور">' + I.eye + '</button></div></div>' +
-      '<div class="checkline"><label><input type="checkbox" name="remember" checked> تذكرني على هذا الجهاز</label><a href="#" id="forgot">نسيت كلمة المرور؟</a></div>' +
+      '<div class="checkline"><label><input type="checkbox" name="remember" checked> تذكرني على هذا الجهاز</label><a href="#/forgot">نسيت كلمة المرور؟</a></div>' +
       '<button class="btn btn-primary" type="submit">دخول</button>' +
       '</form>' +
       '<div class="divider">أو</div>' +
@@ -73,6 +73,7 @@
         await DB.signIn(f.email.value.trim(), f.password.value, !!(f.remember && f.remember.checked));
         const s = await DB.session();
         if (!s) throw new Error('مش قادر أفتح الجلسة، جرّب تاني');
+        if (U.resetUserState) U.resetUserState();
         S.user = s.user; S.profile = s.profile;
         if (f.remember && f.remember.checked) U.saveLogin(f.email.value.trim(), f.password.value);
         else U.clearSavedLogin();
@@ -87,8 +88,38 @@
       }
     });
     bindEyes(f);
-    const fg = document.getElementById('forgot');
-    if (fg) fg.addEventListener('click', e => { e.preventDefault(); U.toast('كلمة المرور بتتغير من لوحة المالك، كلّم صاحب المنصة'); });
+  };
+
+  /* ---------------- نسيت كلمة المرور ---------------- */
+  V.forgot = function () {
+    return '<div class="page nonav">' +
+      '<div class="topbar"><a class="iconbtn ghost" href="#/login">' + I.chev + '</a><b style="font-size:16px">نسيت كلمة المرور</b><span style="width:40px"></span></div>' +
+      '<div class="pad">' +
+      '<div class="card"><div class="row" style="gap:10px;align-items:flex-start">' +
+      '<span class="ic" style="width:34px;height:34px;border-radius:10px;flex:none">' + I.user + '</span>' +
+      '<div><b style="font-size:14px">كلمة المرور بتتغير من صاحب المنصة</b>' +
+      '<div class="small muted" style="margin-top:6px;line-height:1.9">مفيش إيميل بيتصرف لوحده في النسخة دي، عشان محدش غير صاحب المنصة يقدر يغيّر كلمة مرورك. ابعتله إيميلك، وهو بيديك كلمة مرور جديدة من شاشة المستخدمين في ثانية.</div>' +
+      '</div></div></div>' +
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="small muted">الإيميل اللي سجلت بيه</div>' +
+      '<div class="field" style="margin-top:8px"><input id="fpEmail" type="email" placeholder="ahmed@example.com" value="' + esc(U.savedLogin().email) + '"></div>' +
+      '<button class="btn btn-primary" id="fpCopy" style="margin-top:10px">انسخ الرسالة وابعتها لصاحب المنصة</button>' +
+      '<div class="small" id="fpOut" style="margin-top:10px;line-height:1.9;color:#4f46e5;word-break:break-word"></div>' +
+      '</div>' +
+      '<a class="btn btn-outline" href="#/login" style="margin-top:14px">رجوع لتسجيل الدخول</a>' +
+      '</div></div>';
+  };
+  V.bindForgot = function () {
+    const b = document.getElementById('fpCopy');
+    if (!b) return;
+    b.addEventListener('click', () => {
+      const em = (document.getElementById('fpEmail') || {}).value || '';
+      const msg = 'مرحبًا، نسيت كلمة المرور بتاعة حسابي في تطبيق إدارة مدرسية ٢٠٢٦ / ٢٠٢٧.\nالإيميل: ' + (em.trim() || '...') + '\nمحتاج كلمة مرور جديدة، شكرًا.';
+      const out = document.getElementById('fpOut');
+      if (out) out.textContent = msg;
+      if (U.copyText) U.copyText(msg, b);
+      U.toast('الرسالة اتنسخت — ابعتها لصاحب المنصة');
+    });
   };
 
   /* ---------------- إنشاء حساب ---------------- */
@@ -453,6 +484,11 @@
 
   V.finishQuiz = async function () {
     const q = S.quiz; if (!q) return;
+    /* دوسة تانية على «خلّص واعرض النتيجة» وهي بتحفظ كانت بتعمل محاولات مكررة */
+    if (q._saving) return;
+    q._saving = true;
+    const saveBtn = document.getElementById('nextQ');
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'بيتحفظ…'; }
     V.stopTimer();
     const bd = { mcq: { c: 0, n: 0, p: 0 }, tf: { c: 0, n: 0, p: 0 }, essay: { c: 0, n: 0, p: 0, pending: 0 } };
     let score = 0, total = 0;
@@ -475,15 +511,21 @@
       if (q.chapterId) {
         const objTotal = total - bd.essay.p;
         const p = objTotal ? Math.round((score / objTotal) * 100) : 0;
-        await DB.setProgress(q.chapterId, p);
-        S.progress[q.chapterId] = Math.max(S.progress[q.chapterId] || 0, p);
+        /* الاختبار مينزّلش نسبة القراءة اللي وصلت ١٠٠٪ */
+        const kept = Math.max(S.progress[q.chapterId] || 0, p);
+        await DB.setProgress(q.chapterId, kept);
+        S.progress[q.chapterId] = kept;
       }
       const wrongIds = q.qs.filter((x, i) => x.type !== 'essay' && q.answers[i] !== x.answer).map(x => x.id);
       const rightIds = q.qs.filter((x, i) => x.type !== 'essay' && q.answers[i] === x.answer).map(x => x.id);
       try { await DB.recordMistakes(wrongIds, rightIds); } catch (e) { }
       S.quiz = null;
       location.hash = '#/result/' + saved.id;
-    } catch (e) { U.toast(e.message); }
+    } catch (e) {
+      q._saving = false;
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'خلّص واعرض النتيجة'; }
+      U.toast(e.message);
+    }
   };
 
   V.result = async function (id) {
@@ -493,16 +535,13 @@
     const ch = chs.find(c => c.id === a.chapter_id);
     const subj = S.subjects.find(s => s.id === a.subject_id) || {};
     const bd = a.breakdown || {};
-    const objP = (bd.mcq ? bd.mcq.p : 0) + (bd.tf ? bd.tf.p : 0);
-    const pending = bd.essay ? bd.essay.p : 0;
-    const p = objP ? Math.round((a.score / objP) * 100) : 0;
+    /* الدرجة والنسبة من نفس المقام: المقالي بيدخل في الدرجة الكلية بعد التصحيح */
+    const sc = U.attemptScore(a);
+    const p = sc.p;
+    const pending = sc.graded ? 0 : sc.essayP;
     const passed = p >= 60;
     const prev = S.attempts.filter(x => x.id !== a.id && x.chapter_id === a.chapter_id && new Date(x.created_at) < new Date(a.created_at))[0];
-    let prevP = 0;
-    if (prev && prev.breakdown) {
-      const o = (prev.breakdown.mcq ? prev.breakdown.mcq.p : 0) + (prev.breakdown.tf ? prev.breakdown.tf.p : 0);
-      prevP = o ? Math.round((prev.score / o) * 100) : 0;
-    }
+    const prevP = prev ? U.attemptScore(prev).p : 0;
     const rows = [['mcq', 'اختيار من متعدد'], ['tf', 'صح أو خطأ'], ['essay', 'أسئلة مقالية']].filter(k => bd[k[0]]).map(([k, t]) => {
       const x = bd[k];
       return '<div class="lrow"><span class="ic" style="width:26px;height:26px;border-radius:8px">' + (k === 'essay' ? '…' : I.check) + '</span>' +
@@ -513,7 +552,7 @@
       '<div class="topbar"><a class="iconbtn ghost" href="#/progress"></a><b style="font-size:16px">نتيجة الاختبار</b><a class="iconbtn ghost" href="' + (a.chapter_id ? '#/chapter/' + a.chapter_id : '#/subject/' + a.subject_id) + '">' + I.x + '</a></div>' +
       '<div class="pad center"><div class="chip ' + (passed ? 'green' : 'amber') + '">' + (passed ? 'مبروك، نجحت' : 'لسه محتاج مراجعة') + '</div>' +
       '<div style="display:flex;justify-content:center;margin:18px 0 6px">' + donut(p, 'lg', passed ? '#10b981' : '#f59e0b') + '</div>' +
-      '<div class="small muted">' + ar(a.score) + ' من ' + ar(objP) + '</div>' +
+      '<div class="small muted">' + ar(sc.earned) + ' من ' + ar(sc.denom) + '</div>' +
       '<h2 style="margin-top:14px">' + esc(subj.name) + (ch ? ' — ' + esc(ch.title.replace(/^الفصل [^:]+:\s*/, '')) : ' — امتحان المادة') + '</h2>' +
       '<div class="small muted" style="margin-top:4px">' + ar(a.answers ? a.answers.length : 0) + ' سؤال · ' + ar(Math.floor(a.duration_seconds / 60)) + ' دقيقة و' + ar(a.duration_seconds % 60) + ' ثانية</div>' +
       '<div class="rows" style="margin-top:18px;text-align:right">' + rows + '</div>' +
@@ -570,7 +609,7 @@
       } catch (e) { U.toast(e.message); b.disabled = false; b.textContent = 'تحقق من الموافقة'; }
     });
     const o = document.getElementById('pendingOut');
-    if (o) o.addEventListener('click', async () => { await DB.signOut(); if (U.clearSavedLogin) U.clearSavedLogin(); S.user = null; S.profile = null; location.hash = '#/login'; });
+    if (o) o.addEventListener('click', async () => { await DB.signOut(); if (U.resetUserState) U.resetUserState(); if (U.clearSavedLogin) U.clearSavedLogin(); S.user = null; S.profile = null; location.hash = '#/login'; });
   };
 
   /* ---------------- زر التثبيت ---------------- */
@@ -776,7 +815,7 @@
     bindInstall();
     wireUpdate('appUpdate2');
     const l = document.getElementById('logout');
-    if (l) l.addEventListener('click', async () => { await DB.signOut(); if (U.clearSavedLogin) U.clearSavedLogin(); S.user = null; S.profile = null; S.quiz = null; location.hash = '#/login'; });
+    if (l) l.addEventListener('click', async () => { await DB.signOut(); if (U.resetUserState) U.resetUserState(); if (U.clearSavedLogin) U.clearSavedLogin(); S.user = null; S.profile = null; S.quiz = null; location.hash = '#/login'; });
   };
   window.EdaraViews = V;
 })();
@@ -1075,21 +1114,22 @@
         const bd = Object.assign({}, a.breakdown || {});
         const self = Object.assign({}, bd.essay_self || {});
         Object.keys(picks).forEach(q => { self[q] = picks[q]; });
-        // الدرجة = الجزء الموضوعي + المقالي بعد التقييم
-        let essayPoints = 0, essayTotal = 0, earned = 0;
+        // الدرجة = الجزء الموضوعي + المقالي بعد التقييم، ومش بتعدّي مجموع درجات المحاولة
+        let essayCount = 0, gradedCount = 0, essayPoints = 0, earned = 0;
         for (const item of (a.answers || [])) {
           const q = await DB.questionById(item.q).catch(() => null);
           if (!q || q.type !== 'essay') continue;
           const pts = Number(q.points) || 1;
-          essayTotal += pts;
+          essayCount++;
           const v = self[item.q];
-          if (v != null) { essayPoints += v; earned += pts * v; }
+          if (v != null) { gradedCount++; essayPoints += v; earned += pts * v; }
         }
         const objective = Math.max(0, (Number(a.score) || 0) - (bd.essay_earned || 0));
-        const newScore = Math.round((objective + earned) * 10) / 10;
+        const cap = (bd.mcq ? Number(bd.mcq.p) || 0 : 0) + (bd.tf ? Number(bd.tf.p) || 0 : 0) + (bd.essay ? Number(bd.essay.p) || 0 : 0);
+        const newScore = cap ? Math.min(cap, Math.round((objective + earned) * 10) / 10) : Math.round((objective + earned) * 10) / 10;
         bd.essay_self = self;
         bd.essay_earned = earned;
-        bd.essay = Object.assign({}, bd.essay || {}, { c: Math.round(essayPoints * 10) / 10, pending: Object.keys(self).length < essayTotal ? 1 : 0 });
+        bd.essay = Object.assign({}, bd.essay || {}, { c: Math.round(essayPoints * 10) / 10, pending: Math.max(0, essayCount - gradedCount) });
         const updated = await DB.updateAttempt(a.id, { score: newScore, breakdown: bd });
         const i = S.attempts.findIndex(x => x.id === id);
         if (i >= 0) S.attempts[i] = Object.assign({}, S.attempts[i], updated || { score: newScore, breakdown: bd });
@@ -1141,6 +1181,18 @@
     S.progress = prog || {};
     S.attempts = att || [];
     S.flags = new Set(fl || []);
+    /* بنعلّم البيانات دي لمين — عشان لو دخل حساب تاني على نفس الجهاز
+       منعرضش تقدم الحساب اللي قبله */
+    S.dataUserId = (S.user && S.user.id) || '';
+  }
+  /* وقت الدخول والخروج: بنمسح كل حاجة بتخص المستخدم من الذاكرة */
+  function resetUserState() {
+    S.progress = {};
+    S.attempts = [];
+    S.flags = new Set();
+    S.counts = {};
+    S.quiz = null;
+    S.dataUserId = '';
   }
 
   function banner() {
@@ -1157,7 +1209,7 @@
         const [s] = await Promise.all([DB.session(), warmOnce()]);
         if (s) { S.user = s.user; S.profile = s.profile; }
       }
-      const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending');
+      const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending' || a === 'forgot');
       if (!isPublic && !S.user) {
         /* بنفتكر الصفحة اللي كان بيفتحها (زي لينك مشاركة) ونرجّعه لها بعد الدخول */
         try { sessionStorage.setItem('edara_after_login', location.hash || '#/'); } catch (e) { }
@@ -1166,7 +1218,7 @@
       let html = '';
       let st = S.profile && S.profile.status;
       if (!isPublic && S.profile && S.profile.role !== 'owner' && st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
-      if (!isPublic && !S.subjects.length) {
+      if (!isPublic && (!S.subjects.length || S.dataUserId !== ((S.user && S.user.id) || ''))) {
         await loadStudentData();
         if (!S.subjects.length && S.profile && S.profile.role !== 'owner') {
           const fresh = await DB.profile().catch(() => null);
@@ -1179,6 +1231,7 @@
       if (a === 'register') { html = V.register(); render(html, true); V.bindRegister(); return; }
       if (a === 'about') { html = V.about(); render(html, true); V.bindAbout(); return; }
       if (a === 'pending') { html = V.pending(); render(html, true); V.bindPending(); return; }
+      if (a === 'forgot') { html = V.forgot(); render(html, true); V.bindForgot(); return; }
       if (a === 'owner') { window.EdaraAdmin.route(parts.slice(1)); return; }
 
       if (a === '') { html = await V.home(); render(html); schedulePrefetch(); return; }
@@ -1241,10 +1294,13 @@
       const ch = await DB.chapterById(id).catch(() => null); if (!ch) return;
       const total = (ch.explain || []).length;
       const cur = (S.reader && S.reader.chapterId === id) ? S.reader.index : 0;
+      if (!total) { location.hash = '#/chapter/' + id + '/questions'; return; }
+      /* القسم اللي قدامك بيتحسب مقروء أول ما تدوس «التالي»، حتى لو ده آخر قسم —
+         قبل كده آخر قسم مكانش بيتسجل فالفصل مكانش بيوصل ١٠٠٪. */
+      const p = Math.round(((cur + 1) / total) * 100);
+      try { await DB.setProgress(id, Math.max(p, S.progress[id] || 0)); S.progress[id] = Math.max(S.progress[id] || 0, p); } catch (e) { }
       if (cur >= total - 1) { location.hash = '#/chapter/' + id + '/questions'; return; }
       S.reader = { chapterId: id, index: cur + 1 };
-      const p = Math.round(((cur + 1) / total) * 100);
-      try { await DB.setProgress(id, p); S.progress[id] = Math.max(S.progress[id] || 0, p); } catch (e) { }
       route();
     });
     if (pv) pv.addEventListener('click', () => {
@@ -1282,6 +1338,7 @@
   }
 
   U.render = render;
+  U.resetUserState = resetUserState;
   U.route = route;
   window.addEventListener('hashchange', route);
   let started = false;
