@@ -171,7 +171,7 @@
           const chs = await DB.chapters(id);
           let qn = 0;
           for (const c of chs) qn += (await DB.questions(c.id)).length;
-          const msg = 'حذف المادة «' + (s.name || '') + '» نهائيًا؟\n\nهيتشال معاها:\n• ' + chs.length + ' فصل\n• ' + qn + ' سؤال\n• كل نتايج الطلبة وتقدمهم في المادة دي\n\nالخطوة دي مش بترجع.';
+          const msg = 'حذف المادة «' + (s.name || '') + '» نهائيًا؟\n\nهيتشال معاها:\n• ' + ar(chs.length) + ' فصل\n• ' + ar(qn) + ' سؤال\n• كل نتايج الطلبة وتقدمهم في المادة دي\n\nالخطوة دي مش بترجع.';
           if (!confirm(msg)) { d.disabled = false; return; }
           await DB.deleteSubject(id);
           U.toast('اتحذفت المادة');
@@ -251,7 +251,7 @@
       try {
         const qs = await DB.questions(id);
         const title = (A.st && A.st.sections && document.querySelector('input[name=title]')) ? document.querySelector('input[name=title]').value : '';
-        const msg = 'حذف الفصل «' + title + '» نهائيًا؟\n\nهيتشال معاه: ' + qs.length + ' سؤال، وكل تقدم الطلبة ونتايجهم في الفصل ده، والأسئلة المعلّمة والمراجعة المرتبطة بأسئلته.\n\nمش بترجع.';
+        const msg = 'حذف الفصل «' + title + '» نهائيًا؟\n\nهيتشال معاه: ' + ar(qs.length) + ' سؤال، وكل تقدم الطلبة ونتايجهم في الفصل ده، والأسئلة المعلّمة والمراجعة المرتبطة بأسئلته.\n\nمش بترجع.';
         if (!confirm(msg)) { dc.disabled = false; return; }
         await DB.deleteChapter(id);
         U.toast('اتحذف الفصل');
