@@ -3,6 +3,14 @@
   const U = window.EdaraUI, { S, I, ICONS, ar, pct, esc, bold, donut } = U;
   const { DB, CFG } = window.Edara;
   const V = {};
+  /* المدة: ثواني بتتحول لدقايق وساعات صح */
+  const durText = s => {
+    const t = Math.max(0, Math.round(Number(s) || 0));
+    const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+    if (h) return ar(h) + ' ساعة و' + ar(m) + ' دقيقة و' + ar(sec) + ' ثانية';
+    if (m) return ar(m) + ' دقيقة و' + ar(sec) + ' ثانية';
+    return ar(sec) + ' ثانية';
+  };
 
   /* «تذكرني»: بنحفظ الإيميل بس عشان نملّي الخانة — مفيش أي كلمة مرور بتتخزن على الجهاز.
      البقاء مسجّل داخل بيجي من جلسة Supabase نفسها (توكن بيجدّد نفسه)، مش من الباسورد. */
@@ -671,7 +679,7 @@
       '<div style="display:flex;justify-content:center;margin:18px 0 6px">' + donut(p, 'lg', passed ? '#10b981' : '#f59e0b') + '</div>' +
       '<div class="small muted">' + ar(sc.earned) + ' من ' + ar(sc.denom) + '</div>' +
       '<h2 style="margin-top:14px">' + esc(subj.name) + (ch ? ' — ' + esc(ch.title.replace(/^الفصل [^:]+:\s*/, '')) : ' — امتحان المادة') + '</h2>' +
-      '<div class="small muted" style="margin-top:4px">' + ar(a.answers ? a.answers.length : 0) + ' سؤال · ' + ar(Math.floor(a.duration_seconds / 60)) + ' دقيقة و' + ar(a.duration_seconds % 60) + ' ثانية</div>' +
+      '<div class="small muted" style="margin-top:4px">' + ar(a.answers ? a.answers.length : 0) + ' سؤال · ' + durText(a.duration_seconds) + '</div>' +
       '<div class="rows" style="margin-top:18px;text-align:right">' + rows + '</div>' + lvCard +
       (pending ? '<div class="callout amber" style="margin-top:12px;text-align:right"><div class="h">أسئلة مقالية قيد التصحيح</div>' + ar(pending) + ' درجة من الأسئلة المقالية بتتصحح يدوي، مش داخلة في النسبة.</div>' : '') +
       '<div class="callout amber" style="margin-top:12px;text-align:right"><div class="h"> نصيحة للمرة الجاية</div>' +
