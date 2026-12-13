@@ -737,6 +737,7 @@
       '<button class="btn btn-primary" id="saveName">حفظ الاسم</button></div>' +
       '<div class="rows" style="margin-top:14px;text-align:right">' +
       '<div class="lrow"><span class="ic">' + I.chart + '</span><div class="tx"><div class="a">وضع التشغيل</div><div class="b">' + (DB.mode === 'cloud' ? 'متصل بقاعدة البيانات' : 'وضع تجربة على هذا الجهاز') + '</div></div></div>' +
+      ((S.profile && S.profile.role === 'owner') ? '<a class="lrow" href="#/owner/users"><span class="ic">' + I.users + '</span><div class="tx"><div class="a">المستخدمون والموافقات</div><div class="b">الموافقة على الطلبات وحذف الحسابات</div></div></a>' : '') +
       '<a class="lrow" href="#/about"><span class="ic">' + I.info + '</span><div class="tx"><div class="a">عن التطبيق</div><div class="b">إيه هو، ولمين، واللي جواه</div></div></a>' +
       buildRow() +
       '</div>' +
