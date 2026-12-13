@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'c912b9',
-  buildTime: '13/12 08:12'
+  build: '2b3aac',
+  buildTime: '13/12 08:15'
 };
 
 ;
@@ -979,6 +979,16 @@ window.EDARA_CONFIG = {
       return true;
     }
   };
+  /* لو الـ HTML اللي اتحمّل أحدث من ملفات الكود (نشر ناقص)، بنصلّح نفسنا مرة واحدة */
+  try {
+    const metaId = (((document.querySelector('meta[name=edara-build]') || {}).content || '').split(' ')[0] || '').trim();
+    const curId = (window.Edara.CFG || {}).build || '';
+    if (metaId && curId && metaId !== curId && !sessionStorage.getItem('edara_selfheal')) {
+      sessionStorage.setItem('edara_selfheal', '1');
+      setTimeout(function () { try { window.EdaraUpdate.reset().catch(function () { }); } catch (e) { } }, 1500);
+    }
+  } catch (e) { }
+
   /* كل فتحة: بنجدد نسخة index.html المحفوظة في كاش المتصفح في الخلفية،
      عشان أول ما تفتح التطبيق تاني تلاقي أحدث نسخة من غير ما تدوس حاجة */
   try {
