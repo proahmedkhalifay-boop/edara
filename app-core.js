@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '02c33d',
-  buildTime: '13/12 05:47'
+  build: '524b04',
+  buildTime: '13/12 05:52'
 };
 
 ;
@@ -474,7 +474,13 @@ window.EDARA_CONFIG = {
            ونربطهم هنا — قبل كده الطلب كان بيرجع خطأ فالنتايج تظهر فاضية. */
         const { data, error } = await sb.from('attempts').select('*').order('created_at', { ascending: false }).limit(300);
         if (error) throw error;
-        const { data: profs } = await sb.from('profiles').select('id,name,email');
+        const { data: profs0 } = await sb.from('profiles').select('id,name,email');
+        let profs = profs0 || [];
+        /* قواعد الأمان بتخلي المالك يقرا بروفايله هو بس، فبنجيب الأسماء من دالة المالك */
+        if (profs.length <= 1) {
+          const rpc = await sb.rpc('owner_list_users');
+          if (!rpc.error && rpc.data) profs = rpc.data;
+        }
         const byId = {};
         (profs || []).forEach(p => { byId[p.id] = p; });
         return (data || []).map(a => Object.assign({}, a, { profiles: byId[a.user_id] || null }));
