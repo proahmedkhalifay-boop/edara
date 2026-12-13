@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="3f9a6a 13/12 02:12">
+<meta name="edara-build" content="81fd4b 13/12 02:14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -296,8 +296,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '3f9a6a',
-  buildTime: '13/12 02:12'
+  build: '81fd4b',
+  buildTime: '13/12 02:14'
 };
 
 ;
@@ -328,7 +328,7 @@ window.EDARA_CONFIG = {
         const r = await fetch('content/sample-content.json', { cache: 'no-cache' });
         raw = await r.json();
       } catch (e) {
-        const resp = await fetch('seed.b64?v=e7825d2907', { cache: 'no-cache' });
+        const resp = await fetch('seed.b64?v=983b6b5069', { cache: 'no-cache' });
         const b64 = (await resp.text()).trim();
         const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -1285,7 +1285,10 @@ window.EDARA_CONFIG = {
         const s = await DB.session();
         if (!s) throw new Error('مش قادر أفتح الجلسة، جرّب تاني');
         S.user = s.user; S.profile = s.profile;
-        location.hash = (s.profile && s.profile.role === 'owner') ? '#/owner/dashboard' : '#/';
+        let target = null;
+        try { target = sessionStorage.getItem('edara_after_login'); sessionStorage.removeItem('edara_after_login'); } catch (e) { }
+        if (target && target !== '#/login') location.hash = target;
+        else location.hash = (s.profile && s.profile.role === 'owner') ? '#/owner/dashboard' : '#/';
       } catch (err) {
         U.toast(err.message); b.disabled = false; b.textContent = 'دخول';
       }
@@ -2622,7 +2625,11 @@ window.EDARA_CONFIG = {
         if (s) { S.user = s.user; S.profile = s.profile; }
       }
       const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending');
-      if (!isPublic && !S.user) { location.hash = '#/login'; return; }
+      if (!isPublic && !S.user) {
+        /* بنفتكر الصفحة اللي كان بيفتحها (زي لينك مشاركة) ونرجّعه لها بعد الدخول */
+        try { sessionStorage.setItem('edara_after_login', location.hash || '#/'); } catch (e) { }
+        location.hash = '#/login'; return;
+      }
       let html = '';
       let st = S.profile && S.profile.status;
       if (!isPublic && S.profile && S.profile.role !== 'owner' && st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
