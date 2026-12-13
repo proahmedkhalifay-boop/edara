@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '399454',
-  buildTime: '13/12 06:25'
+  build: '2b6821',
+  buildTime: '13/12 06:44'
 };
 
 ;
@@ -19,7 +19,20 @@ window.EDARA_CONFIG = {
   const KEY = 'edara.demo.v1';
   const cloud = !!(CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase);
   let sb = null;
-  if (cloud) sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  /* «تذكرني»: متعلمة = الجلسة تتخزن في localStorage وتفضل بعد قفل المتصفح.
+     متشالة = الجلسة تتخزن في sessionStorage وتخلص أول ما المتصفح يتقفل. */
+  const keepSession = () => { try { return localStorage.getItem('edara_remember') !== '0'; } catch (e) { return true; } };
+  const authStore = {
+    getItem(k) { try { return keepSession() ? localStorage.getItem(k) : (sessionStorage.getItem(k) || null); } catch (e) { return null; } },
+    setItem(k, v) {
+      try {
+        if (keepSession()) { localStorage.setItem(k, v); sessionStorage.removeItem(k); }
+        else { sessionStorage.setItem(k, v); localStorage.removeItem(k); }
+      } catch (e) { }
+    },
+    removeItem(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { } }
+  };
+  if (cloud) sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { storage: authStore, persistSession: true, autoRefreshToken: true } });
 
   function readDemo() {
     try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; }
@@ -185,10 +198,15 @@ window.EDARA_CONFIG = {
     async signIn(email, password, remember) {
       const keep = remember !== false;
       if (cloud) {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) throw new Error(translateAuth(error.message));
+        /* بنحدد مكان تخزين الجلسة قبل الدخول نفسه، عشان التوكن يتكتب في المكان الصح */
+        const prev = localStorage.getItem('edara_remember');
         localStorage.setItem('edara_remember', keep ? '1' : '0');
         if (!keep) sessionStorage.setItem('edara_live', '1'); else sessionStorage.removeItem('edara_live');
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+          if (prev === null) localStorage.removeItem('edara_remember'); else localStorage.setItem('edara_remember', prev);
+          throw new Error(translateAuth(error.message));
+        }
         return;
       }
       const d = demo();
@@ -200,6 +218,8 @@ window.EDARA_CONFIG = {
     async signUp(name, email, password, remember) {
       const keep = remember !== false;
       if (cloud) {
+        localStorage.setItem('edara_remember', keep ? '1' : '0');
+        if (!keep) sessionStorage.setItem('edara_live', '1'); else sessionStorage.removeItem('edara_live');
         const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
         if (error) throw new Error(translateAuth(error.message));
         if (!data.session) throw new Error('اتعمل الحساب، بس محتاج تأكيد على البريد. راجع بريدك.');
