@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="601264 13/12 07:28">
+<meta name="edara-build" content="7e6afc 13/12 07:40">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -267,6 +267,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
 
 /* أزرار الرجوع والرئيسية على كل الشاشات */
 .floatnav{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;z-index:60}
+.floatnav.above-bar{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+.page.has-bar{padding-bottom:176px}
 .fnbtn{width:44px;height:44px;border-radius:15px;background:#fff;border:1px solid #e6e9f5;box-shadow:0 8px 22px rgba(28,36,84,.14);display:grid;place-items:center;color:#2c3c85;cursor:pointer}
 .fnbtn svg{width:20px;height:20px}
 .fnbtn:active{transform:scale(.96)}
@@ -298,8 +300,8 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
 <div class="app" id="app"><div class="loading"><div class="spinner"></div><br>جاري التحميل…</div></div>
 <script type="application/json" id="seedContent"></script>
 <script src="supabase.js"></script>
-<script src="app-core.js?v=601264"></script>
-<script src="app-views.js?v=601264"></script>
-<script src="app-admin.js?v=601264"></script>
+<script src="app-core.js?v=7e6afc"></script>
+<script src="app-views.js?v=7e6afc"></script>
+<script src="app-admin.js?v=7e6afc"></script>
 </body>
 </html>
