@@ -4,9 +4,17 @@
   const { DB, CFG } = window.Edara;
   const V = {};
 
-  /* «تذكرني»: بنفتكر الإيميل بس، مش كلمة المرور */
-  function lastEmail() { try { return localStorage.getItem('edara_last_email') || ''; } catch (e) { return ''; } }
-  function saveLastEmail(v) { try { if (v) localStorage.setItem('edara_last_email', v); else localStorage.removeItem('edara_last_email'); } catch (e) { } }
+  /* «تذكرني»: بيحفظ الإيميل وكلمة المرور على الجهاز نفسه بس (مش في قاعدة البيانات)، وبيملّي بيهم شاشة الدخول */
+  U.savedLogin = function () {
+    try { return { email: localStorage.getItem('edara_last_email') || '', pass: localStorage.getItem('edara_last_pass') || '' }; }
+    catch (e) { return { email: '', pass: '' }; }
+  };
+  U.saveLogin = function (email, pass) {
+    try { localStorage.setItem('edara_last_email', email || ''); localStorage.setItem('edara_last_pass', pass || ''); } catch (e) { }
+  };
+  U.clearSavedLogin = function () {
+    try { localStorage.removeItem('edara_last_email'); localStorage.removeItem('edara_last_pass'); } catch (e) { }
+  };
 
   function subIcon(s) {
     const ic = ICONS[s.icon] || I.book;
@@ -41,8 +49,8 @@
       '<div class="sheet">' +
       '<div class="row between" style="margin-bottom:16px"><h2>تسجيل الدخول</h2><span class="chip">' + I.user + ' طالب</span></div>' +
       '<form id="loginForm">' +
-      '<div class="field"><label>البريد الإلكتروني أو الموبايل</label><input name="email" type="text" autocomplete="username" placeholder="ahmed@example.com" value="' + esc(lastEmail()) + '"></div>' +
-      '<div class="field"><label>كلمة المرور</label><div class="pwwrap"><input name="password" type="password" autocomplete="current-password" placeholder="••••••••"><button type="button" class="eye" data-eye="password" aria-label="إظهار كلمة المرور">' + I.eye + '</button></div></div>' +
+      '<div class="field"><label>البريد الإلكتروني أو الموبايل</label><input name="email" type="text" autocomplete="username" placeholder="ahmed@example.com" value="' + esc(U.savedLogin().email) + '"></div>' +
+      '<div class="field"><label>كلمة المرور</label><div class="pwwrap"><input name="password" type="password" autocomplete="current-password" placeholder="••••••••" value="' + esc(U.savedLogin().pass) + '"><button type="button" class="eye" data-eye="password" aria-label="إظهار كلمة المرور">' + I.eye + '</button></div></div>' +
       '<div class="checkline"><label><input type="checkbox" name="remember" checked> تذكرني على هذا الجهاز</label><a href="#" id="forgot">نسيت كلمة المرور؟</a></div>' +
       '<button class="btn btn-primary" type="submit">دخول</button>' +
       '</form>' +
@@ -66,7 +74,8 @@
         const s = await DB.session();
         if (!s) throw new Error('مش قادر أفتح الجلسة، جرّب تاني');
         S.user = s.user; S.profile = s.profile;
-        saveLastEmail(f.remember && f.remember.checked ? f.email.value.trim() : '');
+        if (f.remember && f.remember.checked) U.saveLogin(f.email.value.trim(), f.password.value);
+        else U.clearSavedLogin();
         let target = null;
         try { target = sessionStorage.getItem('edara_after_login'); sessionStorage.removeItem('edara_after_login'); } catch (e) { }
         const isOwner = !!(s.profile && s.profile.role === 'owner');
@@ -561,7 +570,7 @@
       } catch (e) { U.toast(e.message); b.disabled = false; b.textContent = 'تحقق من الموافقة'; }
     });
     const o = document.getElementById('pendingOut');
-    if (o) o.addEventListener('click', async () => { await DB.signOut(); S.user = null; S.profile = null; location.hash = '#/login'; });
+    if (o) o.addEventListener('click', async () => { await DB.signOut(); if (U.clearSavedLogin) U.clearSavedLogin(); S.user = null; S.profile = null; location.hash = '#/login'; });
   };
 
   /* ---------------- زر التثبيت ---------------- */
@@ -761,7 +770,7 @@
     bindInstall();
     wireUpdate('appUpdate2');
     const l = document.getElementById('logout');
-    if (l) l.addEventListener('click', async () => { await DB.signOut(); S.user = null; S.profile = null; S.quiz = null; location.hash = '#/login'; });
+    if (l) l.addEventListener('click', async () => { await DB.signOut(); if (U.clearSavedLogin) U.clearSavedLogin(); S.user = null; S.profile = null; S.quiz = null; location.hash = '#/login'; });
   };
   window.EdaraViews = V;
 })();
