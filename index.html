@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="ef79a0 13/12 07:11">
+<meta name="edara-build" content="3e1157 13/12 07:20">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -284,14 +284,22 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
 .reader p.hl{background:#fff3bf;box-shadow:0 0 0 6px #fff3bf}
 .chip.on{background:#4f46e5;color:#fff;border-color:#4f46e5}
 
+/* مربعات تفاعلية في شاشة المستخدمين + إشعار الانتظار */
+.tile-link{display:block;text-decoration:none;color:inherit;cursor:pointer;transition:transform .12s}
+.tile-link:active{transform:scale(.97)}
+.tile-link.on{box-shadow:0 0 0 2px #4f46e5 inset}
+@keyframes bellpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.bell{display:inline-flex;align-items:center;gap:5px;text-decoration:none;animation:bellpulse 1.9s ease-in-out infinite}
+.bell .bd{background:#ef4444;color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:1px 6px;line-height:1.5}
+
 </style>
 </head>
 <body>
 <div class="app" id="app"><div class="loading"><div class="spinner"></div><br>جاري التحميل…</div></div>
 <script type="application/json" id="seedContent"></script>
 <script src="supabase.js"></script>
-<script src="app-core.js?v=ef79a0"></script>
-<script src="app-views.js?v=ef79a0"></script>
-<script src="app-admin.js?v=ef79a0"></script>
+<script src="app-core.js?v=3e1157"></script>
+<script src="app-views.js?v=3e1157"></script>
+<script src="app-admin.js?v=3e1157"></script>
 </body>
 </html>
