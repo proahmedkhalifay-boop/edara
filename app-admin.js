@@ -308,16 +308,24 @@
     }
     const qs = await DB.questions(chapterId);
     const ch = chs.find(c => c.id === chapterId) || {};
+    const LV = window.EdaraLevels;
+    const cnt = { easy: 0, medium: 0, hard: 0 };
+    if (LV) qs.forEach(q => cnt[LV.of(q)]++);
     return A.wrap('<div class="section-title"><h2>' + esc(ch.title || '') + '</h2><span class="chip">' + ar(qs.length) + ' سؤال</span></div>' +
+      (qs.length && LV ? '<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">' +
+        '<button class="chip" data-lvf="">الكل ' + ar(qs.length) + '</button>' +
+        LV.ORDER.map(l => '<button class="chip ' + LV.COLOR[l] + '" data-lvf="' + l + '">' + LV.AR[l] + ' ' + ar(cnt[l]) + '</button>').join('') + '</div>' : '') +
       (qs.length ? '<div class="rows" style="margin-bottom:12px">' + qs.map(q =>
-        '<div class="lrow"><span class="ic">' + ({ mcq: 'أ', tf: '✓', essay: '✎' }[q.type] || '؟') + '</span>' +
+        '<div class="lrow" data-lvrow="' + (LV ? LV.of(q) : 'medium') + '"><span class="ic">' + ({ mcq: 'أ', tf: '✓', essay: '✎' }[q.type] || '؟') + '</span>' +
         '<div class="tx"><div class="a" style="font-size:13px">' + esc(q.prompt).slice(0, 70) + '</div>' +
-        '<div class="b">' + ({ mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', essay: 'مقالي' }[q.type]) + ' · ' + ar(q.points) + ' درجة</div></div>' +
+        '<div class="b">' + ({ mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', essay: 'مقالي' }[q.type]) + ' · ' + ar(q.points) + ' درجة' +
+        (LV ? ' · <span class="chip ' + LV.COLOR[LV.of(q)] + '" style="font-size:10.5px;padding:1px 7px">' + LV.AR[LV.of(q)] + '</span>' : '') + '</div></div>' +
         '<button class="btn btn-outline btn-sm" data-editq="' + q.id + '">تعديل</button>' +
         '<button class="btn btn-danger btn-sm" data-delq="' + q.id + '">حذف</button></div>').join('') + '</div>' : '') +
       '<div class="card" id="qCard"><h3 style="margin-bottom:10px" id="qTitle">إضافة سؤال</h3><form id="qForm">' +
       '<input type="hidden" name="qid">' +
       '<div class="field"><label>نوع السؤال</label><select name="type"><option value="mcq">اختيار من متعدد</option><option value="tf">صح أو خطأ</option><option value="essay">مقالي</option></select></div>' +
+      '<div class="field"><label>مستوى الصعوبة</label><select name="level"><option value="easy">سهل</option><option value="medium" selected>متوسط</option><option value="hard">صعب</option></select></div>' +
       '<div class="field"><label>نص السؤال</label><textarea name="prompt" style="min-height:70px"></textarea></div>' +
       '<div class="field"><label>الاختيارات (كل اختيار في سطر) — للاختيار من متعدد بس</label><textarea name="options" style="min-height:70px"></textarea></div>' +
       '<div class="field"><label>الإجابة الصحيحة</label><input name="answer" placeholder="رقم الاختيار الصح (1) أو صح/خطأ أو إجابة نموذجية"></div>' +
@@ -330,6 +338,11 @@
   };
 
   A.bindQuestions = function (subjectId, chapterId) {
+    U.root.querySelectorAll('[data-lvf]').forEach(b => b.addEventListener('click', () => {
+      const want = b.dataset.lvf;
+      U.root.querySelectorAll('[data-lvf]').forEach(x => x.classList.toggle('on', x === b));
+      U.root.querySelectorAll('[data-lvrow]').forEach(r => { r.style.display = (!want || r.dataset.lvrow === want) ? '' : 'none'; });
+    }));
     U.root.querySelectorAll('[data-delq]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('حذف السؤال؟')) return;
       try { await DB.deleteQuestion(b.dataset.delq); U.route(); } catch (e) { U.toast(e.message); }
@@ -339,6 +352,7 @@
     const resetForm = () => {
       if (!f) return;
       f.qid.value = ''; f.prompt.value = ''; f.options.value = ''; f.answer.value = ''; f.points.value = '1'; f.hint.value = '';
+      if (f.level) f.level.value = 'medium';
       const t = document.getElementById('qTitle'), b = document.getElementById('qSubmit'), c = document.getElementById('qCancel');
       if (t) t.textContent = 'إضافة سؤال';
       if (b) b.textContent = 'إضافة السؤال';
@@ -355,6 +369,7 @@
         f.answer.value = q.type === 'mcq' ? String((Number(q.answer) || 0) + 1) : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : (q.answer || '');
         f.points.value = q.points || 1;
         f.hint.value = q.hint || '';
+        if (f.level) f.level.value = (window.EdaraLevels ? window.EdaraLevels.of(q) : (q.level || 'medium'));
         const t = document.getElementById('qTitle'), sb = document.getElementById('qSubmit'), c = document.getElementById('qCancel');
         if (t) t.textContent = 'تعديل سؤال';
         if (sb) sb.textContent = 'حفظ التعديل';
@@ -376,7 +391,7 @@
           id: editing || undefined,
           chapter_id: chapterId, type, prompt,
           options: type === 'mcq' ? f.options.value.split('\n').map(x => x.trim()).filter(Boolean) : [],
-          answer, points: +f.points.value || 1, hint: f.hint.value.trim(), sort: editing ? undefined : 999
+          answer, points: +f.points.value || 1, hint: f.hint.value.trim(), level: (f.level ? f.level.value : 'medium'), sort: editing ? undefined : 999
         });
         U.toast(editing ? 'اتحفظ التعديل' : 'اتضاف'); U.route();
       } catch (err) { U.toast(err.message); }

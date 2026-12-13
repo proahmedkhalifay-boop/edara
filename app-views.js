@@ -499,19 +499,23 @@
 
   V.startQuiz = async function (kind, id) {
     let qs, subjectId, chapterId = null, limitSec = 0;
+    const LV = window.EdaraLevels;
+    let mix = null;
     if (kind === 'chapter') {
       chapterId = id;
       const rc = await DB.resolveChapter(id).catch(() => null);
       subjectId = rc ? rc.subjectId : id.replace(/-\d+$/, '');
-      qs = await DB.questions(id);
+      /* أسئلة الفصل بترتيب عشوائي كل مرة، مش بنفس الترتيب المحفوظ */
+      qs = shuffle(await DB.questions(id));
     } else {
       subjectId = id;
       const s = S.subjects.find(x => x.id === id) || {};
-      qs = shuffle(await DB.subjectQuestions(id)).slice(0, s.exam_questions || 40);
-      limitSec = (s.exam_minutes || 60) * 60;
+      mix = s.exam_mix || (window.EDARA_CONFIG || {}).examMix || null;
+      qs = LV.pick(await DB.subjectQuestions(id), mix);
+      limitSec = (s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) * 60;
     }
     if (!qs.length) { U.toast('مفيش أسئلة في الجزء ده لسه'); location.hash = kind === 'chapter' ? '#/chapter/' + id : '#/subject/' + id; return; }
-    S.quiz = { kind, subjectId, chapterId, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec };
+    S.quiz = { kind, subjectId, chapterId, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec, mix };
     location.hash = kind === 'chapter' ? '#/quiz/' + id : '#/exam/' + id;
   };
 
@@ -537,7 +541,7 @@
       '<div class="topbar"><span class="chip amber" id="quizTimer">' + I.clock + ' ' + U.mmss(q.limitSec ? Math.max(0, q.limitSec - (Date.now() - q.startedAt) / 1000) : (Date.now() - q.startedAt) / 1000) + '</span>' +
       '<b style="font-size:16px">' + (q.kind === 'exam' ? 'امتحان ' + esc(subjName) : 'أسئلة الفصل') + '</b>' +
       '<button class="iconbtn ghost" id="quizExit">' + I.x + '</button></div>' +
-      '<div class="pad"><div class="row between small"><span class="muted">سؤال ' + ar(i + 1) + ' من ' + ar(q.qs.length) + '</span><b style="color:#4f46e5">' + pct(((i + 1) / q.qs.length) * 100) + '</b></div>' +
+      '<div class="pad"><div class="row between small"><span class="chip gray">سؤال ' + ar(i + 1) + ' من ' + ar(q.qs.length) + '</span><b style="color:#4f46e5">' + pct(((i + 1) / q.qs.length) * 100) + '</b></div>' +
       '<div class="bar" style="margin:8px 0 16px"><i style="width:' + (((i + 1) / q.qs.length) * 100) + '%"></i></div>' +
       '<div class="row between" style="margin-bottom:12px"><span class="small muted">' + ar(item.points || 1) + ' ' + ((item.points || 1) > 2 ? 'درجات' : (item.points || 1) > 1 ? 'درجتين' : 'درجة') + '</span><span class="chip">' + typeName + '</span></div>' +
       '<h2 style="font-size:17px;line-height:1.8;margin-bottom:16px">' + esc(item.prompt) + '</h2>' + input +
@@ -606,7 +610,7 @@
     const duration = Math.round((Date.now() - q.startedAt) / 1000);
     const row = {
       subject_id: q.subjectId, chapter_id: q.chapterId, kind: q.kind, score, total,
-      breakdown: bd, answers: q.qs.map((x, i) => ({ q: x.id, a: q.answers[i], ok: x.type === 'essay' ? null : q.answers[i] === x.answer })),
+      breakdown: bd, answers: q.qs.map((x, i) => ({ q: x.id, a: q.answers[i], ok: x.type === 'essay' ? null : q.answers[i] === x.answer, lv: (window.EdaraLevels ? window.EdaraLevels.of(x) : 'medium') })),
       duration_seconds: duration
     };
     try {
@@ -653,8 +657,14 @@
       const got = k === 'essay' ? Math.round((bd.essay_earned || 0) * 10) / 10 : x.c;
       return '<div class="lrow"><span class="ic" style="width:26px;height:26px;border-radius:8px">' + (shown ? I.check : '…') + '</span>' +
         '<div class="tx"><div class="a">' + t + '</div></div>' +
-        '<span class="small" style="font-weight:800;color:' + (shown ? '#0b7a58' : '#b06a00') + '">' + (shown ? ar(got) + ' / ' + ar(x.p) : 'قيد التصحيح') + '</span></div>';
+        '<span class="small" style="font-weight:800;color:' + (shown ? '#0b7a58' : '#b06a00') + '">' + (shown ? ar(got) + ' من ' + ar(x.p) : 'قيد التصحيح') + '</span></div>';
     }).join('');
+    const LV = window.EdaraLevels;
+    const lvMix = (LV && a.answers && a.answers.some(x => x && x.lv)) ? LV.mixOf(a.answers) : null;
+    const lvCard = lvMix ? '<div class="card" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>الدرجة على المستويات</b><span class="small muted">سهل · متوسط · صعب</span></div>' +
+      LV.ORDER.filter(l => lvMix[l].n).map(l => '<div class="lrow" style="padding:8px 0"><span class="ic" style="width:28px;height:28px;border-radius:9px;font-size:12px">' + ar(LV.ORDER.indexOf(l) + 1) + '</span>' +
+        '<div class="tx"><div class="a">' + LV.AR[l] + '</div><div class="b">' + ar(lvMix[l].n) + ' سؤال</div></div>' +
+        '<span class="chip ' + LV.COLOR[l] + '">' + ar(lvMix[l].c) + ' من ' + ar(lvMix[l].n) + '</span></div>').join('') + '</div>' : '';
     return '<div class="page nonav" style="padding-bottom:100px">' +
       '<div class="topbar"><a class="iconbtn ghost" href="#/progress"></a><b style="font-size:16px">نتيجة الاختبار</b><a class="iconbtn ghost" href="' + (a.chapter_id ? '#/chapter/' + a.chapter_id : '#/subject/' + a.subject_id) + '">' + I.x + '</a></div>' +
       '<div class="pad center"><div class="chip ' + (passed ? 'green' : 'amber') + '">' + (passed ? 'مبروك، نجحت' : 'لسه محتاج مراجعة') + '</div>' +
@@ -662,7 +672,7 @@
       '<div class="small muted">' + ar(sc.earned) + ' من ' + ar(sc.denom) + '</div>' +
       '<h2 style="margin-top:14px">' + esc(subj.name) + (ch ? ' — ' + esc(ch.title.replace(/^الفصل [^:]+:\s*/, '')) : ' — امتحان المادة') + '</h2>' +
       '<div class="small muted" style="margin-top:4px">' + ar(a.answers ? a.answers.length : 0) + ' سؤال · ' + ar(Math.floor(a.duration_seconds / 60)) + ' دقيقة و' + ar(a.duration_seconds % 60) + ' ثانية</div>' +
-      '<div class="rows" style="margin-top:18px;text-align:right">' + rows + '</div>' +
+      '<div class="rows" style="margin-top:18px;text-align:right">' + rows + '</div>' + lvCard +
       (pending ? '<div class="callout amber" style="margin-top:12px;text-align:right"><div class="h">أسئلة مقالية قيد التصحيح</div>' + ar(pending) + ' درجة من الأسئلة المقالية بتتصحح يدوي، مش داخلة في النسبة.</div>' : '') +
       '<div class="callout amber" style="margin-top:12px;text-align:right"><div class="h"> نصيحة للمرة الجاية</div>' +
       (p >= 60 ? 'راجع أهم النقاط في الفصل قبل الامتحان الكامل، وخد وقتك في الأسئلة المقالية.' : 'ارجع لشرح الفصل وأهم النقاط، وبعدين أعد الأسئلة.') + '</div>' +
@@ -885,9 +895,12 @@
       '<div class="section-title"><h2>امتحان كامل لكل مادة</h2></div>';
     for (const [i, s] of S.subjects.entries()) {
       const qs = await DB.subjectQuestions(s.id);
+      const mx = (window.EdaraLevels ? window.EdaraLevels.pickMix(qs, s.exam_mix) : null) || { easy: 0, medium: 0, hard: 0 };
+      const mxTotal = mx.easy + mx.medium + mx.hard;
       html += '<div class="exam card rise d' + Math.min(6, i + 1) + '" style="margin-bottom:12px"><div class="row between"><div><div style="font-weight:800">' + esc(s.name) + '</div>' +
-        '<div class="small muted">' + esc(s.doctor) + '</div></div><span class="chip">' + ar(Math.min(qs.length, s.exam_questions || 40)) + ' سؤال</span></div>' +
-        '<div class="row between small muted" style="margin-top:8px"><span>' + I.clock + ' ' + ar(s.exam_minutes || 60) + ' دقيقة</span>' +
+        '<div class="small muted">' + esc(s.doctor) + '</div></div><span class="chip">' + ar(mxTotal) + ' سؤال</span></div>' +
+        '<div class="row small muted" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip green">' + ar(mx.easy) + ' سهل</span><span class="chip blue">' + ar(mx.medium) + ' متوسط</span><span class="chip amber">' + ar(mx.hard) + ' صعب</span></div>' +
+        '<div class="row between small muted" style="margin-top:8px"><span>' + I.clock + ' ' + ar(s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) + ' دقيقة</span>' +
         (qs.length ? '<a class="btn btn-primary btn-sm" href="#/exam/' + s.id + '">ابدأ الامتحان</a>' : '<span class="chip gray">الأسئلة لسه</span>') + '</div></div>';
     }
     html += '</div>' + V.nav('#/exams') + '</div>';
@@ -1068,8 +1081,11 @@
       const ok = ans.ok;
       const mineTxt = q.type === 'mcq' ? ((q.options || [])[mine] || '—') : q.type === 'tf' ? (mine === true ? 'صح' : mine === false ? 'خطأ' : '—') : (mine || '—');
       const correct = q.type === 'mcq' ? ((q.options || [])[q.answer] || '') : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : (q.answer || '');
+      const LVr = window.EdaraLevels;
+      const lvKey = LVr ? (ans.lv || LVr.of(q)) : 'medium';
       return '<div class="card" style="margin-bottom:10px"><div class="row between"><span class="chip gray">' + ar(i + 1) + '</span>' +
-        '<span class="chip ' + (ok === null ? 'gray' : ok ? 'green' : 'amber') + '">' + (ok === null ? 'مقالي' : ok ? 'صح' : 'غلط') + '</span></div>' +
+        '<span class="row" style="gap:6px">' + (LVr ? '<span class="chip ' + LVr.COLOR[lvKey] + '">' + LVr.AR[lvKey] + '</span>' : '') +
+        '<span class="chip ' + (ok === null ? 'gray' : ok ? 'green' : 'amber') + '">' + (ok === null ? 'مقالي' : ok ? 'صح' : 'غلط') + '</span></span></div>' +
         '<div style="font-weight:700;margin:8px 0">' + esc(q.prompt) + '</div>' +
         '<div class="small" style="color:' + (ok === false ? '#c02626' : '#0b7a58') + '">إجابتك: ' + esc(mineTxt) + '</div>' +
         (ok === false ? '<div class="small" style="color:#0b7a58">الصح: ' + esc(correct) + '</div>' : '') +

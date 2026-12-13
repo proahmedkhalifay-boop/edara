@@ -8,9 +8,49 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '36b1a4',
-  buildTime: '13/12 23:39'
+  build: 'pilot-1',
+  buildTime: '14/12 02:00',
+  /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
+  examMix: { easy: 12, medium: 16, hard: 12 },
+  examMinutes: 75
 };
+/* مستويات صعوبة السؤال. أي سؤال قديم مالوش مستوى بيتعامل كـ«متوسط». */
+window.EdaraLevels = (function () {
+  const ORDER = ['easy', 'medium', 'hard'];
+  const AR = { easy: 'سهل', medium: 'متوسط', hard: 'صعب' };
+  const COLOR = { easy: 'green', medium: 'blue', hard: 'amber' };
+  const of = q => { const l = String((q && q.level) || '').toLowerCase(); return ORDER.indexOf(l) > -1 ? l : 'medium'; };
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  /* امتحان المادة: بنسحب من كل مستوى العدد المطلوب، ولو مستوى مش كفاية
+     بنكمّل من الباقي عشان الامتحان ما ينقصش أبدًا */
+  function pick(pool, mix) {
+    const want = Object.assign({ easy: 12, medium: 16, hard: 12 }, mix || {});
+    const by = { easy: [], medium: [], hard: [] };
+    (pool || []).forEach(q => by[of(q)].push(q));
+    const out = [], rest = [];
+    ORDER.forEach(l => {
+      const list = shuffle(by[l]);
+      const take = Math.min(want[l] || 0, list.length);
+      for (let i = 0; i < take; i++) out.push(list[i]);
+      for (let i = take; i < list.length; i++) rest.push(list[i]);
+    });
+    const target = ORDER.reduce((n, l) => n + (want[l] || 0), 0);
+    if (out.length < target) shuffle(rest).slice(0, target - out.length).forEach(q => out.push(q));
+    return shuffle(out);
+  }
+  function mixOf(answers) {
+    const m = { easy: { c: 0, n: 0 }, medium: { c: 0, n: 0 }, hard: { c: 0, n: 0 } };
+    (answers || []).forEach(a => { const l = ORDER.indexOf(a && a.lv) > -1 ? a.lv : 'medium'; m[l].n++; if (a && a.ok) m[l].c++; });
+    return m;
+  }
+  /* التوزيع الحقيقي اللي الامتحان هيسحبه فعلاً، بالكمّل من الباقي لو مستوى مش كفاية */
+  function pickMix(pool, mix) {
+    const out = { easy: 0, medium: 0, hard: 0 };
+    pick(pool, mix).forEach(q => out[of(q)]++);
+    return out;
+  }
+  return { ORDER, AR, COLOR, of, pick, mixOf, pickMix };
+})();
 
 ;
 /* طبقة البيانات: Supabase في السحابة، أو وضع تجربة محلي (localStorage) */
@@ -97,7 +137,8 @@ window.EDARA_CONFIG = {
     return (c.subjects || []).map((s, i) => ({
       id: s.slug, slug: s.slug, name: s.name, doctor: s.doctor, icon: s.icon || 'book',
       color: s.color || 'blue', sort: s.sort != null ? s.sort : i,
-      exam_questions: s.exam_questions || 40, exam_minutes: s.exam_minutes || 60
+      exam_questions: s.exam_questions || 40, exam_minutes: s.exam_minutes || (CFG.examMinutes || 75),
+      exam_mix: s.exam_mix || CFG.examMix
     })).sort((a, b) => a.sort - b.sort);
   }
   async function demoChapters(subjectId) {
@@ -107,7 +148,7 @@ window.EDARA_CONFIG = {
     return (s.chapters || []).map(ch => ({
       id: subjectId + '-' + ch.number, subject_id: subjectId, number: ch.number,
       title: ch.title, pages_from: (ch.pages || [])[0] || null, pages_to: (ch.pages || [])[1] || null,
-      explain: ch.explain || [], points: ch.points || []
+      explain: ch.explain || [], points: ch.points || [], elements: ch.elements || []
     }));
   }
   async function demoQuestions(chapterId) {
@@ -718,11 +759,19 @@ window.EDARA_CONFIG = {
     },
     async deleteChapter(id) { const { error } = await sb.from('chapters').delete().eq('id', id); if (error) throw error; this.invalidateContent(); },
     async saveQuestion(q) {
-      const row = { chapter_id: q.chapter_id, type: q.type, prompt: q.prompt, options: q.options || [], answer: q.answer, points: q.points || 1, hint: q.hint || '', explanation: q.explanation || '' };
+      const row = { chapter_id: q.chapter_id, type: q.type, prompt: q.prompt, options: q.options || [], answer: q.answer, points: q.points || 1, hint: q.hint || '', explanation: q.explanation || '', level: (window.EdaraLevels ? window.EdaraLevels.of(q) : (q.level || 'medium')) };
       if (q.sort != null) row.sort = q.sort;
-      if (q.id) { const { error } = await sb.from('questions').update(row).eq('id', q.id); if (error) throw error; this.invalidateContent(); return q.id; }
+      /* لو قاعدة البيانات لسه مفيهاش عمود level، بنحفظ باقي السؤال بدل ما الحفظ يفشل */
+      const dropLevel = r => { const c = Object.assign({}, r); delete c.level; return c; };
+      const isMissingLevel = e => /level/i.test((e && e.message) || '') && /column|schema/i.test((e && e.message) || '');
+      if (q.id) {
+        let { error } = await sb.from('questions').update(row).eq('id', q.id);
+        if (error && isMissingLevel(error)) ({ error } = await sb.from('questions').update(dropLevel(row)).eq('id', q.id));
+        if (error) throw error; this.invalidateContent(); return q.id;
+      }
       if (row.sort == null) row.sort = 0;
-      const { data, error } = await sb.from('questions').insert(row).select().single();
+      let { data, error } = await sb.from('questions').insert(row).select().single();
+      if (error && isMissingLevel(error)) ({ data, error } = await sb.from('questions').insert(dropLevel(row)).select().single());
       if (error) throw error; this.invalidateContent(); return data.id;
     },
     async deleteQuestion(id) { const { error } = await sb.from('questions').delete().eq('id', id); if (error) throw error; this.invalidateContent(); },
@@ -748,7 +797,7 @@ window.EDARA_CONFIG = {
           log.chapters++;
           if (prev) { const old = await this.questions(chapId); for (const o of old) await this.deleteQuestion(o.id); }
           for (const [j, q] of (ch.questions || []).entries()) {
-            await this.saveQuestion({ chapter_id: chapId, type: q.type, prompt: q.prompt, options: q.options || [], answer: q.answer, points: q.points || 1, hint: q.hint || '', explanation: q.explanation || '', sort: j });
+            await this.saveQuestion({ chapter_id: chapId, type: q.type, prompt: q.prompt, options: q.options || [], answer: q.answer, points: q.points || 1, hint: q.hint || '', explanation: q.explanation || '', level: q.level || 'medium', sort: j });
             log.questions++;
           }
         }
@@ -990,7 +1039,8 @@ window.EDARA_CONFIG = {
           questions: (c.questions || []).map(q => ({
             type: q.type, prompt: q.prompt || '', options: q.options || [],
             answer: q.answer, points: q.points || (q.type === 'essay' ? 3 : 1),
-            hint: q.hint || '', explanation: q.explanation || ''
+            hint: q.hint || '', explanation: q.explanation || '',
+            level: (window.EdaraLevels ? window.EdaraLevels.of(q) : (q.level || 'medium'))
           }))
         }))
       }))
@@ -998,6 +1048,7 @@ window.EDARA_CONFIG = {
   }
   window.Edara = window.Edara || {};
   window.Edara.normalizePack = norm;
+  window.Edara.levels = window.EdaraLevels;
 })();
 
 ;
