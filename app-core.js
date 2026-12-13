@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'e75c13',
-  buildTime: '13/12 08:56'
+  build: '252365',
+  buildTime: '13/12 09:03'
 };
 
 ;
@@ -710,6 +710,8 @@ window.EDARA_CONFIG = {
     },
     async saveChapter(c) {
       const row = { subject_id: c.subject_id, number: c.number, title: c.title, pages_from: c.pages_from || null, pages_to: c.pages_to || null, explain: c.explain || [], points: c.points || [] };
+      /* العناصر بتتحفظ بس لما تتبعت، عشان محرر الفصول القديم ما يمسحهاش */
+      if (c.elements !== undefined) row.elements = c.elements || [];
       if (c.id) { const { error } = await sb.from('chapters').update(row).eq('id', c.id); if (error) throw error; this.invalidateContent(); return c.id; }
       const { data, error } = await sb.from('chapters').insert(row).select().single();
       if (error) throw error; this.invalidateContent(); return data.id;
@@ -740,7 +742,8 @@ window.EDARA_CONFIG = {
           const chapId = await this.saveChapter({
             id: prev ? prev.id : undefined, subject_id: subjId, number: ch.number, title: ch.title,
             pages_from: (ch.pages || [])[0], pages_to: (ch.pages || [])[1],
-            explain: ch.explain || [], points: ch.points || []
+            explain: ch.explain || [], points: ch.points || [],
+            elements: ch.elements && ch.elements.length ? ch.elements : undefined
           });
           log.chapters++;
           if (prev) { const old = await this.questions(chapId); for (const o of old) await this.deleteQuestion(o.id); }
@@ -976,6 +979,12 @@ window.EDARA_CONFIG = {
           title: c.title || c.name || ('الفصل ' + (j + 1)),
           pages: parsePages(c.pages),
           explain: (c.explain && c.explain.length) ? c.explain : splitSummary(c.summary || ''),
+          elements: (c.elements || []).map(e => ({
+            term: e.term || e.title || '',
+            definition: e.definition || e.def || '',
+            explanation: e.explanation || e.body || '',
+            example: e.example || ''
+          })),
           points: (c.points && c.points.length) ? c.points
             : (c.keyPoints || []).map(k => (typeof k === 'string' ? { title: '', body: k } : k)),
           questions: (c.questions || []).map(q => ({
