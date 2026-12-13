@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="e75c13 13/12 08:56">
+<meta name="edara-build" content="252365 13/12 09:03">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -202,6 +202,17 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
 .reader .sec-h{font-size:12.5px;font-weight:800;color:var(--muted);letter-spacing:.2px}
 .terms{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .term{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;line-height:1.8}
+/* شرح الفصل عنصر عنصر: مصطلح، تعريف مظلّل، شرح، ومثال */
+.el-wrap{padding:16px 16px 6px}
+.el-item{padding:16px 0;border-top:1px solid #e9ecf7}
+.el-item:first-of-type{border-top:0;padding-top:6px}
+.el-term{font-size:16.5px;font-weight:800;line-height:1.7;color:#1b2140;margin:0 0 10px}
+.el-def{background:linear-gradient(180deg,#fff8dc,#ffedb0);border-inline-start:4px solid #f0b429;border-radius:10px;padding:11px 13px;font-weight:700;font-size:14px;line-height:1.95;color:#5a4200}
+.el-def b,.el-def strong{color:#7a4b00;font-weight:800}
+.el-body p{font-size:15px;line-height:2.05;color:#2b3352;margin:12px 0 0}
+.el-body p:first-child{margin-top:12px}
+.el-ex{background:#eef7f1;border:1px solid #cfe9d9;border-radius:10px;padding:9px 12px;font-size:13.5px;line-height:1.9;color:#14532d;margin-top:12px}
+.el-ex-h{font-weight:800;color:#0b7a58;margin-inline-end:6px}
 .term .k{font-weight:800;color:var(--indigo);white-space:nowrap}
 
 .opt{display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:16px;
@@ -301,8 +312,8 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
 <div class="app" id="app"><div class="loading"><div class="spinner"></div><br>جاري التحميل…</div></div>
 <script type="application/json" id="seedContent"></script>
 <script src="supabase.js"></script>
-<script src="app-core.js?h=e0c91207"></script>
-<script src="app-views.js?h=29d92a49"></script>
+<script src="app-core.js?h=e3f9ddcf"></script>
+<script src="app-views.js?h=0bfbeca2"></script>
 <script src="app-admin.js?h=05766041"></script>
 </body>
 </html>
