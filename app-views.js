@@ -1403,6 +1403,11 @@
 
   function render(html, bare) {
     U.root.innerHTML = (bare ? '' : banner()) + html;
+    /* بندّي الصفحة الحالية اسم مسار، عشان تخطيط سطح المكتب يستهدف كل شاشة لوحدها */
+    try {
+      const seg = (location.hash || '').replace(/^#\/?/, '').split('/')[0];
+      document.documentElement.setAttribute('data-route', seg || 'home');
+    } catch (e) { }
     const hasNav = html.indexOf('class="nav"') !== -1;
     const hasBar = html.indexOf('class="actionbar"') !== -1;
     if (!bare && !hasNav) {
