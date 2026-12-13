@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '3e1157',
-  buildTime: '13/12 07:20'
+  build: 'c912b9',
+  buildTime: '13/12 08:12'
 };
 
 ;
@@ -925,17 +925,39 @@ window.EDARA_CONFIG = {
     },
     /* بيدوّر على نسخة أحدث على السيرفر: بيقرأ رقم النسخة من sw.js (ملف صغير)
        وبيقارنه بالرقم اللي التطبيق اتحمّل بيه. لو الشبكة مش متاحة بيقول إنه مش عارف. */
+    /* أحدث رقم نسخة منشور على السيرفر (بنقراه من sw.js اللي بيتغير مع كل نسخة) */
+    async latestBuild() {
+      const r = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' });
+      if (!r || !r.ok) throw new Error('http');
+      const txt = await r.text();
+      const m = txt.match(/edara-([a-z0-9]+)/i);
+      if (!m) throw new Error('parse');
+      return m[1];
+    },
     async check() {
       const cur = (window.Edara.CFG || {}).build || '';
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return { state: 'unknown', current: cur, why: 'offline' };
       try {
-        const r = await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' });
-        if (!r || !r.ok) return { state: 'unknown', current: cur, why: 'http' };
-        const txt = await r.text();
-        const m = txt.match(/edara-([a-z0-9]+)/i);
-        if (!m) return { state: 'unknown', current: cur, why: 'parse' };
-        return m[1] === cur ? { state: 'current', build: cur } : { state: 'newer', build: m[1], current: cur };
-      } catch (e) { return { state: 'unknown', current: cur, why: 'network' }; }
+        const b = await this.latestBuild();
+        return b === cur ? { state: 'current', build: cur } : { state: 'newer', build: b, current: cur };
+      } catch (e) { return { state: 'unknown', current: cur, why: e.message || 'network' }; }
+    },
+    /* بيتأكد إن السيرفر بقى بيقدّم النسخة الجديدة فعلاً، عشان الـ reload ميرجعش للقديمة */
+    async freshShell(build) {
+      for (let i = 0; i < 10; i++) {
+        try {
+          const r = await fetch('index.html?t=' + Date.now() + '&b=' + i, { cache: 'no-store' });
+          const j = await fetch('app-core.js?t=' + Date.now() + '&b=' + i, { cache: 'no-store' });
+          if (r && r.ok && j && j.ok) {
+            const html = await r.text();
+            const core = await j.text();
+            const coreBuild = (core.match(/build:\s*'([a-z0-9]+)'/) || [])[1];
+            if (!build || (html.indexOf(build) !== -1 && coreBuild === build)) return true;
+          }
+        } catch (e) { }
+        await new Promise(res => setTimeout(res, 3000));
+      }
+      return false;
     },
     async reset() {
       // بنمسح النسخة المحفوظة والكاش، ونسيب تسجيل الدخول وأي إجابة لسه ما اترفعتش
@@ -949,9 +971,24 @@ window.EDARA_CONFIG = {
       try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) { }
       try { Object.keys(localStorage).forEach(k => { if (k.indexOf('edara_c_') === 0 || k === 'edara_content_v1') localStorage.removeItem(k); }); } catch (e) { }
       try { sessionStorage.clear(); } catch (e) { }
+      let target = '';
+      try { target = await this.latestBuild(); } catch (e) { }
+      const ready = await this.freshShell(target);
+      if (!ready) return false;
       location.replace(location.pathname + '?v=' + Date.now());
+      return true;
     }
   };
+  /* كل فتحة: بنجدد نسخة index.html المحفوظة في كاش المتصفح في الخلفية،
+     عشان أول ما تفتح التطبيق تاني تلاقي أحدث نسخة من غير ما تدوس حاجة */
+  try {
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      setTimeout(function () {
+        try { fetch('index.html?warm=' + Date.now(), { cache: 'reload' }).catch(function () { }); } catch (e) { }
+      }, 2500);
+    }
+  } catch (e) { }
+
   /* أجهزة ضعيفة: نقلل الحركة والانتقالات عشان الشاشة تفتح بسرعة */
   try {
     const weak = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
