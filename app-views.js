@@ -351,6 +351,19 @@
   };
 
   /* ---------------- صفحة الفصل ---------------- */
+  /* الشرح الطويل بيتقسم لفقرات قصيرة (٢–٣ جمل) عشان ما يبقاش كتلة نص واحدة على الموبايل */
+  function paragraphsOf(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    if (raw.indexOf('\n') > -1) return raw.split(/\n+/).map(s => s.trim()).filter(Boolean);
+    const sents = raw.replace(/([.؟!])\s+/g, '$1|').split('|').map(s => s.trim()).filter(Boolean);
+    if (sents.length <= 2) return [raw];
+    const per = sents.length > 6 ? 3 : 2;
+    const out = [];
+    for (let i = 0; i < sents.length; i += per) out.push(sents.slice(i, i + per).join(' '));
+    return out;
+  }
+
   V.chapter = async function (id, tab) {
     let rc = await DB.resolveChapter(id).catch(() => null);
     let sid = rc ? rc.subjectId : id.replace(/-\d+$/, '');
@@ -384,7 +397,7 @@
           els.map((e, i) => '<div class="el-item" data-el="' + i + '">' +
             '<h3 class="el-term">' + esc(e.term || ('عنصر ' + ar(i + 1))) + '</h3>' +
             (e.definition ? '<div class="el-def">' + bold(e.definition) + '</div>' : '') +
-            '<div class="el-body">' + String(e.explanation || '').split(/\n+/).filter(Boolean).map(t => '<p>' + bold(t) + '</p>').join('') + '</div>' +
+            '<div class="el-body">' + paragraphsOf(e.explanation).map(t => '<p>' + bold(t) + '</p>').join('') + '</div>' +
             (e.example ? '<div class="el-ex"><span class="el-ex-h">مثال</span>' + bold(e.example) + '</div>' : '') +
             '</div>').join('') +
           '</div>' +
