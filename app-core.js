@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '2b3aac',
-  buildTime: '13/12 08:15'
+  build: '9644ef',
+  buildTime: '13/12 08:18'
 };
 
 ;
@@ -970,7 +970,7 @@ window.EDARA_CONFIG = {
       } catch (e) { }
       try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } } catch (e) { }
       try { Object.keys(localStorage).forEach(k => { if (k.indexOf('edara_c_') === 0 || k === 'edara_content_v1') localStorage.removeItem(k); }); } catch (e) { }
-      try { sessionStorage.clear(); } catch (e) { }
+      try { Object.keys(sessionStorage).forEach(k => { if (k.indexOf('sb-') !== 0 && k !== 'edara_live') sessionStorage.removeItem(k); }); } catch (e) { }
       let target = '';
       try { target = await this.latestBuild(); } catch (e) { }
       const ready = await this.freshShell(target);
