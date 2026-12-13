@@ -1209,11 +1209,9 @@
     U.root.innerHTML = (bare ? '' : banner()) + html;
     const hasNav = html.indexOf('class="nav"') !== -1;
     const hasBar = html.indexOf('class="actionbar"') !== -1;
-    if (hasBar) {
-      const pg = U.root.querySelector('.page');
-      if (pg) pg.classList.add('has-bar');
-    }
     if (!bare && !hasNav) {
+      const pg = U.root.querySelector('.page');
+      if (pg) { pg.classList.add('has-float'); if (hasBar) pg.classList.add('has-bar'); }
       const bar = document.createElement('div');
       bar.className = hasBar ? 'floatnav above-bar' : 'floatnav';
       bar.innerHTML = '<button type="button" class="fnbtn" id="fnBack" aria-label="رجوع">' + I.back + '</button>' +
