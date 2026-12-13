@@ -544,9 +544,10 @@
     const prevP = prev ? U.attemptScore(prev).p : 0;
     const rows = [['mcq', 'اختيار من متعدد'], ['tf', 'صح أو خطأ'], ['essay', 'أسئلة مقالية']].filter(k => bd[k[0]]).map(([k, t]) => {
       const x = bd[k];
-      return '<div class="lrow"><span class="ic" style="width:26px;height:26px;border-radius:8px">' + (k === 'essay' ? '…' : I.check) + '</span>' +
+      const shown = k !== 'essay' || sc.graded;
+      return '<div class="lrow"><span class="ic" style="width:26px;height:26px;border-radius:8px">' + (shown ? I.check : '…') + '</span>' +
         '<div class="tx"><div class="a">' + t + '</div></div>' +
-        '<span class="small" style="font-weight:800;color:' + (k === 'essay' ? '#b06a00' : '#0b7a58') + '">' + (k === 'essay' ? 'قيد التصحيح' : ar(x.c) + ' / ' + ar(x.p)) + '</span></div>';
+        '<span class="small" style="font-weight:800;color:' + (shown ? '#0b7a58' : '#b06a00') + '">' + (shown ? ar(x.c) + ' / ' + ar(x.p) : 'قيد التصحيح') + '</span></div>';
     }).join('');
     return '<div class="page nonav" style="padding-bottom:100px">' +
       '<div class="topbar"><a class="iconbtn ghost" href="#/progress"></a><b style="font-size:16px">نتيجة الاختبار</b><a class="iconbtn ghost" href="' + (a.chapter_id ? '#/chapter/' + a.chapter_id : '#/subject/' + a.subject_id) + '">' + I.x + '</a></div>' +
