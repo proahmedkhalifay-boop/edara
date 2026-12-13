@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '9644ef',
-  buildTime: '13/12 08:18'
+  build: 'f2cab3',
+  buildTime: '13/12 08:24'
 };
 
 ;
@@ -496,7 +496,7 @@ window.EDARA_CONFIG = {
     /* ---------------- owner ---------------- */
     async students() {
       if (cloud) {
-        const { data, error } = await sb.from('profiles').select('id,name,role,status,created_at').order('created_at', { ascending: false });
+        const { data, error } = await sb.from('profiles').select('id,name,email,role,status,created_at').order('created_at', { ascending: false });
         if (error) throw error; return data || [];
       }
       return demo().users.map(u => ({ id: u.id, name: u.name, role: u.role, status: u.status || 'approved', created_at: u.created_at, email: u.email }));
@@ -509,6 +509,11 @@ window.EDARA_CONFIG = {
     async setUserStatus(id, status) {
       if (!cloud) { const d = demo(); const u = d.users.find(x => x.id === id); if (u) { u.status = status; localStorage.setItem('edara_demo_v1', JSON.stringify(d)); } return; }
       const { error } = await sb.rpc('owner_set_status', { target: id, new_status: status });
+      if (error) throw error;
+    },
+    async resetUserPassword(email, newPassword) {
+      if (!cloud) throw new Error('إعادة تعيين كلمة المرور بتشتغل بعد ربط قاعدة البيانات');
+      const { error } = await sb.rpc('owner_set_password', { target_email: email, new_password: newPassword });
       if (error) throw error;
     },
     async deleteUserByEmail(email) {
@@ -578,6 +583,12 @@ window.EDARA_CONFIG = {
     async questionById(id) {
       if (cloud) {
         if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(id))) return null;
+        /* بندوّر في الأسئلة المحمّلة قبل ما نطلب من السيرفر: شاشات المراجعة والتقييم
+           كانت بتعمل طلب لكل سؤال، فتاخد ثواني */
+        for (const k in CC.questions) {
+          const hit = (CC.questions[k] || []).find(q => q.id === id);
+          if (hit) return hit;
+        }
         const { data, error } = await sb.from('questions').select('*').eq('id', id).maybeSingle();
         if (error) return null; return data;
       }
@@ -1075,10 +1086,42 @@ window.EDARA_CONFIG = {
   }
 
   /* ---------- حساب التقدم ---------- */
+  /* نسبة المحاولة والدرجة من نفس المقام. المقالي بيتضاف للدرجة بعد التصحيح،
+     فلو حسبنا النسبة على درجات الاختيار بس تطلع أكبر من ١٠٠٪ (كانت بتطلع ١٣٣٪). */
+  function attemptScore(a) {
+    a = a || {};
+    const bd = a.breakdown || {};
+    const objP = (bd.mcq ? Number(bd.mcq.p) || 0 : 0) + (bd.tf ? Number(bd.tf.p) || 0 : 0);
+    const essayP = bd.essay ? Number(bd.essay.p) || 0 : 0;
+    const score = Number(a.score) || 0;
+    if (!objP && !essayP) {
+      const t = Number(a.total) || 0;
+      return { p: t ? Math.max(0, Math.min(100, Math.round((score / t) * 100))) : 0, earned: score, denom: t, totalP: t, objP: 0, essayP: 0, graded: true };
+    }
+    const graded = essayP > 0 && !(bd.essay && Number(bd.essay.pending) > 0);
+    const denom = graded ? objP + essayP : objP;
+    const earned = graded ? Math.min(score, objP + essayP) : Math.min(score, objP);
+    const p = denom ? Math.max(0, Math.min(100, Math.round((earned / denom) * 100))) : 0;
+    return { p: p, earned: earned, denom: denom, totalP: objP + essayP, objP: objP, essayP: essayP, graded: graded };
+  }
   function bestAttemptByChapter() {
     const m = {};
-    S.attempts.forEach(a => { if (a.chapter_id) { const p = a.total ? (a.score / a.total) * 100 : 0; m[a.chapter_id] = Math.max(m[a.chapter_id] || 0, p); } });
+    S.attempts.forEach(a => { if (a.chapter_id) { const p = attemptScore(a).p; m[a.chapter_id] = Math.max(m[a.chapter_id] || 0, p); } });
     return m;
+  }
+  function copyText(txt, btn) {
+    const done = () => { if (btn) { const old = btn.textContent; btn.textContent = 'اتنسخت'; setTimeout(() => { btn.textContent = old; }, 1600); } };
+    const fallback = () => {
+      const t = document.createElement('textarea');
+      t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); done(); } catch (e) { toast('انسخها بنفسك: ' + txt); }
+      t.remove();
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done).catch(fallback); return; }
+    } catch (e) { }
+    fallback();
   }
   function chapterPct(ch, best) {
     const read = num(S.progress[ch.id]);
@@ -1108,6 +1151,6 @@ window.EDARA_CONFIG = {
     return n;
   }
 
-  window.EdaraUI = { S, I, ICONS, ar, pct, esc, bold, toast, go, donut, num, fmtDate, mmss, chapterPct, subjectStats, diplomaPct, streak, bestAttemptByChapter, root };
+  window.EdaraUI = { S, I, ICONS, ar, pct, esc, bold, toast, go, donut, num, fmtDate, mmss, chapterPct, subjectStats, diplomaPct, streak, bestAttemptByChapter, attemptScore, copyText, root };
   window.Edara.router = { go, route: null };
 })();
