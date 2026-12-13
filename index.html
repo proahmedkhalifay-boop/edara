@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="e9b571 13/12 09:20">
+<meta name="edara-build" content="55b83b 13/12 09:23">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -58,11 +58,15 @@ h3{font-size:16px;font-weight:700}
 .grow{flex:1}
 .wrap{flex-wrap:wrap}
 
-.topbar{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px;background:#fff;
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 18px 10px;background:#fff;
   position:sticky;top:0;z-index:30}
 .topbar.plain{background:transparent;position:static}
 .topbar .iconbtn.ghost{flex:0 0 auto;width:36px;height:36px}
-.topbar .chip{max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.topbar>*{flex:0 0 auto;min-width:0}
+.topbar .chip{flex:1 1 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.topbar>b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .row{flex:0 0 auto;gap:8px}
+.topbar .row>span{white-space:nowrap}
 .greet{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .greet .hi{font-size:12.5px;color:var(--muted)}
 .greet .nm{font-size:20px;font-weight:800}
@@ -314,7 +318,7 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
 <div class="app" id="app"><div class="loading"><div class="spinner"></div><br>جاري التحميل…</div></div>
 <script type="application/json" id="seedContent"></script>
 <script src="supabase.js"></script>
-<script src="app-core.js?h=0e232fc4"></script>
+<script src="app-core.js?h=34c99247"></script>
 <script src="app-views.js?h=78ec81af"></script>
 <script src="app-admin.js?h=05766041"></script>
 </body>
