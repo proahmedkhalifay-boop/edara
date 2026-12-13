@@ -134,7 +134,7 @@
     }
     const iconOpts = ICONKEYS.map(k => '<option value="' + k + '" ' + (s.icon === k ? 'selected' : '') + '>' + k + '</option>').join('');
     const colorOpts = COLORS.map(k => '<option value="' + k + '" ' + (s.color === k ? 'selected' : '') + '>' + k + '</option>').join('');
-    return A.wrap(
+    const html = A.wrap(
       '<form id="subjForm">' +
       '<div class="field"><label>اسم المادة</label><input name="name" value="' + esc(s.name) + '" placeholder="إدارة تعليمية مقارنة"></div>' +
       '<div class="field"><label>الدكتور / الدكاترة</label><input name="doctor" value="' + esc(s.doctor) + '" placeholder="د. صابرين نشأت عبد الرازق"></div>' +
@@ -179,6 +179,7 @@
         } catch (err) { U.toast(err.message); d.disabled = false; }
       });
     }, 0);
+    return html;
   };
 
   A.chapterEdit = async function (id, subjectId) {
