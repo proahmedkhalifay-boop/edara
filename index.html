@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>إدارة مدرسية ٢٠٢٦ / ٢٠٢٧</title>
 <meta name="theme-color" content="#4f46e5">
-<meta name="edara-build" content="ae7f26 13/12 22:49">
+<meta name="edara-build" content="9d241e 13/12 23:27">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="إدارة مدرسية">
 <link rel="manifest" href="manifest.json">
@@ -253,6 +253,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--indigo)}
 .nav a svg{width:22px;height:22px}
 .nav a.on{color:var(--indigo)}
 .nav a.on .nvi{background:#eef0fb;border-radius:12px;padding:3px 12px;margin-top:-3px}
+/* رف لوحة المالك: على الموبايل مخفي، واللوحة بتفضل زي ما هي بالحرف */
+.nav-owner{display:none}
 
 .divider{display:flex;align-items:center;gap:12px;color:#aab1c8;font-size:12px;margin:18px 0}
 .divider:before,.divider:after{content:'';flex:1;height:1px;background:var(--line)}
@@ -321,7 +323,8 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
   html[data-route="home"] body,
   html[data-route="subjects"] body,
   html[data-route="exams"] body,
-  html[data-route="progress"] body{padding-right:116px}
+  html[data-route="progress"] body,
+  html[data-route="owner"] body{padding-right:116px}
 
   body{background:var(--bg)}
   .app{max-width:1180px;overflow:visible;box-shadow:0 0 0 1px #e3e8f6,0 30px 80px rgba(23,35,80,.10)}
@@ -368,6 +371,19 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
   [data-route="chapter"] .pad > .tabs button{flex:none;width:100%;text-align:right;padding:12px 14px;font-size:13.5px;border-radius:14px}
   [data-route="chapter"] .actionbar{left:calc(50% + 116px);max-width:560px;border-radius:20px 20px 0 0}
 
+  /* لوحة المالك: نفس رف التنقّل، ومدخل اللوحة هو النشط */
+  .nav-owner{display:flex;position:fixed;left:auto;right:16px;top:50%;bottom:auto;transform:translateY(-50%);
+    width:88px;max-width:none;flex-direction:column;gap:4px;padding:10px 6px;background:#fff;
+    border:1px solid var(--line);border-radius:24px;box-shadow:0 16px 36px rgba(23,35,80,.14);z-index:40}
+  .nav-owner a{flex:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 2px;
+    border-radius:16px;color:#9aa3bd;font-size:11.5px;font-weight:700;white-space:nowrap;text-decoration:none}
+  .nav-owner a svg{width:22px;height:22px}
+  .nav-owner .nvi{display:flex;align-items:center;justify-content:center;height:24px}
+  .nav-owner a.on{color:var(--indigo)}
+  .nav-owner a.on .nvi{background:#eef0fb;border-radius:12px;padding:3px 10px}
+  /* زرار الرجوع للتطبيق يفضل ظاهر في آخر الشاشة، مش مستخبي تحت الطية */
+  [data-route="owner"] .owner-back{position:sticky;bottom:14px;z-index:25;background:#fff;box-shadow:0 10px 26px rgba(23,35,80,.14)}
+
   /* لوحة المالك: القوايم والجداول ما تتمطّش */
   [data-route="owner"] .pad{max-width:1080px;margin-right:auto;margin-left:auto}
   [data-route="owner"] .rows{max-width:920px}
@@ -389,8 +405,8 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
 <div class="app" id="app"><div class="loading"><div class="spinner"></div><br>جاري التحميل…</div></div>
 <script type="application/json" id="seedContent"></script>
 <script src="supabase.js"></script>
-<script src="app-core.js?h=2caa2d3a"></script>
+<script src="app-core.js?h=c4e03ab2"></script>
 <script src="app-views.js?h=bb08ad8c"></script>
-<script src="app-admin.js?h=bd680e8e"></script>
+<script src="app-admin.js?h=f8a556b2"></script>
 </body>
 </html>
