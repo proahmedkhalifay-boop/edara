@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: '524b04',
-  buildTime: '13/12 05:52'
+  build: '72819d',
+  buildTime: '13/12 06:16'
 };
 
 ;
@@ -223,17 +223,20 @@ window.EDARA_CONFIG = {
     async subjects() {
       if (cloud) {
         if (CC.subjects) return CC.subjects;
-        const { data, error } = await sb.from('subjects').select('*').order('sort');
-        if (error) throw error;
-        CC.subjects = data || []; cSetNow('subjects', CC.subjects);
-        return CC.subjects;
+        try {
+          const { data, error } = await sb.from('subjects').select('*').order('sort');
+          if (error) return [];
+          CC.subjects = data || []; cSetNow('subjects', CC.subjects);
+          return CC.subjects;
+        } catch (e) { return []; }
       }
       return demoSubjects();
     },
     contentCached() { return !!(CC.subjects && CC.subjects.length); },
     async warmContent() {
       if (!cloud) return { ok: false };
-      if (this.contentCached()) { this.prefetchQuestions(); return { ok: true, fromCache: true }; }
+      const haveChapters = Object.keys(CC.chapters).length > 0;
+      if (this.contentCached() && haveChapters) { this.prefetchQuestions(); return { ok: true, fromCache: true }; }
       const [subsRes, chsRes] = await Promise.all([
         sb.from('subjects').select('*').order('sort'),
         sb.from('chapters').select('*').order('number')
@@ -292,10 +295,12 @@ window.EDARA_CONFIG = {
         if (CC.chapters[subjectId]) return CC.chapters[subjectId];
         const stored = cGet('ch:' + subjectId);
         if (stored) { CC.chapters[subjectId] = stored; return stored; }
-        const { data, error } = await sb.from('chapters').select('*').eq('subject_id', subjectId).order('number');
-        if (error) return [];
-        CC.chapters[subjectId] = data || []; cSet('ch:' + subjectId, CC.chapters[subjectId]);
-        return CC.chapters[subjectId];
+        try {
+          const { data, error } = await sb.from('chapters').select('*').eq('subject_id', subjectId).order('number');
+          if (error) return [];
+          CC.chapters[subjectId] = data || []; cSet('ch:' + subjectId, CC.chapters[subjectId]);
+          return CC.chapters[subjectId];
+        } catch (e) { return []; }
       }
       return demoChapters(subjectId);
     },
@@ -304,10 +309,12 @@ window.EDARA_CONFIG = {
         if (CC.questions[chapterId]) return CC.questions[chapterId];
         const stored = cGet('q:' + chapterId);
         if (stored) { CC.questions[chapterId] = stored; return stored; }
-        const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('sort');
-        if (error) throw error;
-        CC.questions[chapterId] = data || []; cSet('q:' + chapterId, CC.questions[chapterId]);
-        return CC.questions[chapterId];
+        try {
+          const { data, error } = await sb.from('questions').select('*').eq('chapter_id', chapterId).order('sort');
+          if (error) return [];
+          CC.questions[chapterId] = data || []; cSet('q:' + chapterId, CC.questions[chapterId]);
+          return CC.questions[chapterId];
+        } catch (e) { return []; }
       }
       return demoQuestions(chapterId);
     },
@@ -321,8 +328,15 @@ window.EDARA_CONFIG = {
           ids.forEach(id => out.push(...CC.questions[id]));
           return out;
         }
-        const { data, error } = await sb.from('questions').select('*').in('chapter_id', ids).order('sort');
-        if (error) throw error; return data || [];
+        try {
+          const { data, error } = await sb.from('questions').select('*').in('chapter_id', ids).order('sort');
+          if (error) return []; return data || [];
+        } catch (e) {
+          /* أوفلاين: بنستخدم اللي متخزن، ولو مفيش نرجع فاضي بدل ما الشاشة تقع */
+          const out = [];
+          ids.forEach(id => { const l = CC.questions[id]; if (l) out.push(...l); });
+          return out;
+        }
       }
       const chs = await demoChapters(subjectId); const out = [];
       for (const c of chs) out.push(...await demoQuestions(c.id));
