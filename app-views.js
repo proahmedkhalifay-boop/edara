@@ -234,9 +234,9 @@
   };
 
   /* ---------------- التذييل السفلي ---------------- */
-  function nav(active) {
+  function nav(active, cls) {
     const items = [['#/', 'الرئيسية', I.home], ['#/subjects', 'موادي', I.layers], ['#/exams', 'الاختبارات', I.edit], ['#/progress', 'تقدمي', I.chart]];
-    return '<div class="nav">' + items.map(([h, t, ic]) =>
+    return '<div class="nav' + (cls ? ' ' + cls : '') + '">' + items.map(([h, t, ic]) =>
       '<a href="' + h + '" class="' + (active === h ? 'on' : '') + '"><span class="nvi">' + ic + '</span><span>' + t + '</span></a>').join('') + '</div>';
   }
   V.nav = nav;
@@ -367,7 +367,7 @@
       '<a class="btn btn-ghost" href="#/cards/' + s.id + '"> كروت المراجعة</a></div>' +
       '<div class="actionbar"><a class="btn btn-outline" href="#/exam/' + s.id + '">امتحان المادة</a>' +
       (nextCh ? '<a class="btn btn-primary" href="#/chapter/' + nextCh.id + '">ابدأ الفصل ' + ar(nextCh.number) + '</a>' : '<a class="btn btn-primary" href="#/exam/' + s.id + '">امتحان المادة</a>') +
-      '</div></div>';
+      '</div>' + V.nav('#/subjects', 'rail-only') + '</div>';
     return html;
   };
 
@@ -885,7 +885,7 @@
       '<div class="section-title"><h2>امتحان كامل لكل مادة</h2></div>';
     for (const [i, s] of S.subjects.entries()) {
       const qs = await DB.subjectQuestions(s.id);
-      html += '<div class="card rise d' + Math.min(6, i + 1) + '" style="margin-bottom:12px"><div class="row between"><div><div style="font-weight:800">' + esc(s.name) + '</div>' +
+      html += '<div class="exam card rise d' + Math.min(6, i + 1) + '" style="margin-bottom:12px"><div class="row between"><div><div style="font-weight:800">' + esc(s.name) + '</div>' +
         '<div class="small muted">' + esc(s.doctor) + '</div></div><span class="chip">' + ar(Math.min(qs.length, s.exam_questions || 40)) + ' سؤال</span></div>' +
         '<div class="row between small muted" style="margin-top:8px"><span>' + I.clock + ' ' + ar(s.exam_minutes || 60) + ' دقيقة</span>' +
         (qs.length ? '<a class="btn btn-primary btn-sm" href="#/exam/' + s.id + '">ابدأ الامتحان</a>' : '<span class="chip gray">الأسئلة لسه</span>') + '</div></div>';
