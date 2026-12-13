@@ -426,14 +426,14 @@
     const row = (r, mode) => {
       const isOwner = r.role === 'owner';
       const delBtn = '<button class="btn ' + (isOwner ? 'btn-outline' : 'btn-danger') + ' btn-sm" data-del="' + esc(r.email || '') + '" data-name="' + esc(r.name || '') + '"' + (isOwner ? ' data-owner="1" style="opacity:.6"' : '') + '>' + I.trash + ' حذف</button>';
-      const showDel = mode !== 'pending';
+      const showDel = mode !== 'pending' && !isOwner;
       const showApprove = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'approved');
       const showReject = mode === 'pending' || (mode === 'default' && !isOwner && r.status !== 'rejected');
       return '<div class="card" style="margin-bottom:10px">' +
         '<div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0;flex:1">' +
         '<div style="font-weight:800;font-size:13.5px">' + esc(r.name || 'بدون اسم') + '</div>' +
         '<div class="small muted" style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<span style="word-break:break-all">' + esc(r.email || '') + '</span>' + (showDel ? delBtn : '') + '</div>' +
+        '<span style="word-break:break-all">' + esc(r.email || '') + '</span>' + (showDel ? delBtn : (isOwner ? '<span class="small muted" style="opacity:.75">مش بيتحذف</span>' : '')) + '</div>' +
         '<div class="small muted" style="margin-top:4px">' + (isOwner ? 'صاحب المنصة' : 'طالب') + ' · ' + U.fmtDate(r.created_at) + '</div>' +
         '</div>' + chip(r.status) + '</div>' +
         ((showApprove || showReject) ?
