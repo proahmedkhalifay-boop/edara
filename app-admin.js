@@ -300,15 +300,18 @@
         '<div class="lrow"><span class="ic">' + ({ mcq: 'أ', tf: '✓', essay: '✎' }[q.type] || '؟') + '</span>' +
         '<div class="tx"><div class="a" style="font-size:13px">' + esc(q.prompt).slice(0, 70) + '</div>' +
         '<div class="b">' + ({ mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', essay: 'مقالي' }[q.type]) + ' · ' + ar(q.points) + ' درجة</div></div>' +
+        '<button class="btn btn-outline btn-sm" data-editq="' + q.id + '">تعديل</button>' +
         '<button class="btn btn-danger btn-sm" data-delq="' + q.id + '">حذف</button></div>').join('') + '</div>' : '') +
-      '<div class="card"><h3 style="margin-bottom:10px">إضافة سؤال</h3><form id="qForm">' +
+      '<div class="card" id="qCard"><h3 style="margin-bottom:10px" id="qTitle">إضافة سؤال</h3><form id="qForm">' +
+      '<input type="hidden" name="qid">' +
       '<div class="field"><label>نوع السؤال</label><select name="type"><option value="mcq">اختيار من متعدد</option><option value="tf">صح أو خطأ</option><option value="essay">مقالي</option></select></div>' +
       '<div class="field"><label>نص السؤال</label><textarea name="prompt" style="min-height:70px"></textarea></div>' +
       '<div class="field"><label>الاختيارات (كل اختيار في سطر) — للاختيار من متعدد بس</label><textarea name="options" style="min-height:70px"></textarea></div>' +
       '<div class="field"><label>الإجابة الصحيحة</label><input name="answer" placeholder="رقم الاختيار الصح (1) أو صح/خطأ أو إجابة نموذجية"></div>' +
       '<div class="field"><label>الدرجة</label><input name="points" type="number" value="1"></div>' +
       '<div class="field"><label>تلميح (اختياري)</label><input name="hint"></div>' +
-      '<button class="btn btn-primary" type="submit">إضافة السؤال</button></form></div>' +
+      '<button class="btn btn-primary" type="submit" id="qSubmit">إضافة السؤال</button>' +
+      '<button class="btn btn-ghost" type="button" id="qCancel" style="display:none">إلغاء التعديل</button></form></div>' +
       '<div class="small muted" style="margin-top:10px">لرفع أسئلة كثيرة مرة واحدة، استخدم «استيراد محتوى» من لوحة المالك.</div>',
       'بنك الأسئلة', '#/owner/questions/' + subjectId);
   };
@@ -319,6 +322,34 @@
       try { await DB.deleteQuestion(b.dataset.delq); U.route(); } catch (e) { U.toast(e.message); }
     }));
     const f = document.getElementById('qForm');
+    // تعديل سؤال موجود: بنحمّل بياناته في نفس الفورم
+    const resetForm = () => {
+      if (!f) return;
+      f.qid.value = ''; f.prompt.value = ''; f.options.value = ''; f.answer.value = ''; f.points.value = '1'; f.hint.value = '';
+      const t = document.getElementById('qTitle'), b = document.getElementById('qSubmit'), c = document.getElementById('qCancel');
+      if (t) t.textContent = 'إضافة سؤال';
+      if (b) b.textContent = 'إضافة السؤال';
+      if (c) c.style.display = 'none';
+    };
+    U.root.querySelectorAll('[data-editq]').forEach(b => b.addEventListener('click', async () => {
+      try {
+        const q = await DB.questionById(b.dataset.editq);
+        if (!q || !f) return U.toast('مش لاقي السؤال');
+        f.qid.value = q.id;
+        f.type.value = q.type || 'mcq';
+        f.prompt.value = q.prompt || '';
+        f.options.value = (q.options || []).join('\n');
+        f.answer.value = q.type === 'mcq' ? String((Number(q.answer) || 0) + 1) : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : (q.answer || '');
+        f.points.value = q.points || 1;
+        f.hint.value = q.hint || '';
+        const t = document.getElementById('qTitle'), sb = document.getElementById('qSubmit'), c = document.getElementById('qCancel');
+        if (t) t.textContent = 'تعديل سؤال';
+        if (sb) sb.textContent = 'حفظ التعديل';
+        if (c) { c.style.display = 'block'; c.onclick = resetForm; }
+        const card = document.getElementById('qCard');
+        if (card) card.scrollIntoView({ block: 'start' });
+      } catch (e) { U.toast(e.message); }
+    }));
     if (f) f.addEventListener('submit', async e => {
       e.preventDefault();
       const type = f.type.value, prompt = f.prompt.value.trim();
@@ -326,13 +357,15 @@
       let answer = f.answer.value.trim();
       if (type === 'mcq') answer = Math.max(0, (+answer || 1) - 1);
       else if (type === 'tf') answer = /^(صح|true|1)$/i.test(answer);
+      const editing = f.qid && f.qid.value;
       try {
         await DB.saveQuestion({
+          id: editing || undefined,
           chapter_id: chapterId, type, prompt,
           options: type === 'mcq' ? f.options.value.split('\n').map(x => x.trim()).filter(Boolean) : [],
-          answer, points: +f.points.value || 1, hint: f.hint.value.trim(), sort: 999
+          answer, points: +f.points.value || 1, hint: f.hint.value.trim(), sort: editing ? undefined : 999
         });
-        U.toast('اتضاف'); U.route();
+        U.toast(editing ? 'اتحفظ التعديل' : 'اتضاف'); U.route();
       } catch (err) { U.toast(err.message); }
     });
   };
