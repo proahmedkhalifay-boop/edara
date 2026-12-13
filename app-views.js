@@ -37,6 +37,59 @@
   }
   V.bindEyes = bindEyes;
 
+  /* ---------------- دخول الطالب باسم المستخدم ---------------- */
+  const SFLD = 'edara_student_fields';
+  function savedFields() {
+    try { return JSON.parse(localStorage.getItem(SFLD) || '{}'); } catch (e) { return {}; }
+  }
+  V.start = function () {
+    const f = savedFields();
+    return '<div class="page nonav" style="padding-bottom:0">' +
+      '<div class="hero" style="padding-bottom:0"><div class="hero-in">' +
+      '<div class="hero-top"><div style="display:flex;gap:6px;color:rgba(255,255,255,.6)">● ● ●</div><div class="small" style="color:rgba(255,255,255,.8)">' + ar('9:41') + '</div></div>' +
+      '<div style="display:flex;justify-content:flex-start"><div class="logo-tile">إ.م</div></div>' +
+      '<h1 style="margin-top:14px">إدارة مدرسية<br>' + CFG.year + '</h1>' +
+      '<p>دبلوم الإدارة التربوية — جامعة جنوب الوادي، قنا<br>اكتب اسمك وادخل على طول، من غير باسورد</p>' +
+      '</div></div>' +
+      '<div class="sheet">' +
+      '<div class="row between" style="margin-bottom:16px"><h2>ادخل باسمك</h2><span class="chip">' + I.user + ' طالب</span></div>' +
+      '<form id="startForm">' +
+      '<div class="field"><label>اسم المستخدم</label><input name="username" type="text" autocomplete="username" placeholder="ahmed2026" dir="ltr" value="' + esc(f.username || '') + '"></div>' +
+      '<div class="field"><label>اسم الطالب</label><input name="name" type="text" autocomplete="name" placeholder="أحمد خليفة" value="' + esc(f.name || '') + '"></div>' +
+      '<div class="checkline"><label><input type="checkbox" name="remember"' + (f.username ? ' checked' : ' checked') + '> تذكرنى على هذا الجهاز</label><a href="#/about">عن التطبيق</a></div>' +
+      '<button class="btn btn-primary" type="submit">دخول</button>' +
+      '</form>' +
+      '<div class="callout blue" style="margin-top:14px"><div class="h">اسم المستخدم هو مفتاح حسابك</div>اكتب نفس الاسم كل مرة ترجع بيها، وهتلاقي تقدمك ودرجاتك وملاحظاتك زي ما سبتها. اسم جديد يبدأ من الأول.</div>' +
+      '<div class="center small muted" style="margin-top:16px"><a href="#/about" style="color:#4f46e5;font-weight:700">عن التطبيق</a> · <a href="#/owner" style="color:#9aa3bd">لوحة المالك لها مدخل منفصل ومحمي</a><br>الإصدار ' + ar(CFG.version) + '</div>' +
+      '</div></div>';
+  };
+  V.bindStart = function () {
+    const f = document.getElementById('startForm');
+    if (!f) return;
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const u = f.username.value.trim(), n = f.name.value.trim(), remember = !!(f.remember && f.remember.checked);
+      if (u.length < 3) return U.toast('اسم المستخدم لازم ٣ حروف على الأقل');
+      if (n.length < 2) return U.toast('اكتب اسمك');
+      const b = f.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'بندخل…';
+      try {
+        const st = await DB.studentLogin(u, n, remember);
+        try {
+          if (remember) localStorage.setItem(SFLD, JSON.stringify({ username: st.username, name: st.name }));
+          else localStorage.removeItem(SFLD);
+        } catch (e2) { }
+        if (U.resetUserState) U.resetUserState();
+        S.user = { id: st.id, username: st.username };
+        S.profile = { id: st.id, name: st.name, role: 'student', status: 'approved', username: st.username };
+        let target = null;
+        try { target = sessionStorage.getItem('edara_after_login'); sessionStorage.removeItem('edara_after_login'); } catch (e3) { }
+        location.hash = (target && target !== '#/' && target !== '#/start' && target !== '#/login') ? target : '#/';
+      } catch (err) {
+        U.toast(err.message); b.disabled = false; b.textContent = 'دخول';
+      }
+    });
+  };
+
   /* ---------------- تسجيل الدخول ---------------- */
   V.login = function () {
     return '<div class="page nonav" style="padding-bottom:0">' +
@@ -794,9 +847,11 @@
     const name = (S.profile && S.profile.name) || 'طالب';
     return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/">' + I.chev + '</a><b style="font-size:16px">حسابي</b><span style="width:40px"></span></div>' +
       '<div class="pad center"><div class="avatar" style="margin:10px auto;width:70px;height:70px;border-radius:22px;font-size:26px">' + esc(name.charAt(0)) + '</div>' +
-      '<h2>' + esc(name) + '</h2><div class="small muted">' + esc((S.user && S.user.email) || '') + '</div>' +
-      '<div class="card" style="margin-top:18px;text-align:right"><div class="field"><label>الاسم الظاهر في النتائج</label><input id="nameIn" value="' + esc(name) + '"></div>' +
-      '<button class="btn btn-primary" id="saveName">حفظ الاسم</button></div>' +
+      '<h2>' + esc(name) + '</h2><div class="small muted">' + esc((S.profile && S.profile.username) ? ('@' + S.profile.username) : ((S.user && S.user.email) || '')) + '</div>' +
+      ((S.profile && S.profile.username)
+        ? '<div class="card" style="margin-top:18px;text-align:right"><div class="small muted" style="line-height:1.9">اسم المستخدم بتاعك <b style="color:#4f46e5">' + esc(S.profile.username) + '</b> — بترجع بيه لتقدمك من أي جهاز. لو نسيته، صاحب المنصة يشوفه لك من قائمة الأشخاص المسجلين.</div></div>'
+        : '<div class="card" style="margin-top:18px;text-align:right"><div class="field"><label>الاسم الظاهر في النتائج</label><input id="nameIn" value="' + esc(name) + '"></div>' +
+          '<button class="btn btn-primary" id="saveName">حفظ الاسم</button></div>') +
       '<div class="rows" style="margin-top:14px;text-align:right">' +
       '<div class="lrow"><span class="ic">' + I.chart + '</span><div class="tx"><div class="a">وضع التشغيل</div><div class="b">' + (DB.mode === 'cloud' ? 'متصل بقاعدة البيانات' : 'وضع تجربة على هذا الجهاز') + '</div></div></div>' +
       ((S.profile && S.profile.role === 'owner') ? '<a class="lrow" href="#/owner/users"><span class="ic">' + I.users + '</span><div class="tx"><div class="a">المستخدمون والموافقات</div><div class="b">الموافقة على الطلبات وحذف الحسابات</div></div></a>' : '') +
@@ -818,7 +873,13 @@
     bindInstall();
     wireUpdate('appUpdate2');
     const l = document.getElementById('logout');
-    if (l) l.addEventListener('click', async () => { await DB.signOut(); if (U.resetUserState) U.resetUserState(); if (U.clearSavedLogin) U.clearSavedLogin(); S.user = null; S.profile = null; S.quiz = null; location.hash = '#/login'; });
+    if (l) l.addEventListener('click', async () => {
+      if (DB.studentLogout) DB.studentLogout();
+      await DB.signOut().catch(() => { });
+      if (U.resetUserState) U.resetUserState();
+      S.user = null; S.profile = null; S.quiz = null;
+      location.hash = '#/start';
+    });
   };
   window.EdaraViews = V;
 })();
@@ -1209,32 +1270,39 @@
     const a = parts[0] || '', b = parts[1] || '', c = parts[2] || '';
     try {
       if (!S.user) {
-        const [s] = await Promise.all([DB.session(), warmOnce()]);
-        if (s) { S.user = s.user; S.profile = s.profile; }
+        /* الطالب بيدخل باسم المستخدم — الجلسة محفوظة على الجهاز.
+           المالك بس هو اللي بيدخل بالإيميل والباسورد من لوحة المالك. */
+        const st = DB.studentSession ? DB.studentSession() : null;
+        if (st) {
+          S.user = { id: st.id, username: st.username };
+          S.profile = { id: st.id, name: st.name, role: 'student', status: 'approved', username: st.username };
+        } else {
+          const [s] = await Promise.all([DB.session(), warmOnce()]);
+          if (s) { S.user = s.user; S.profile = s.profile; }
+        }
       }
-      const isPublic = (a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending' || a === 'forgot');
+      const isPublic = (a === 'start' || a === 'login' || a === 'register' || a === 'owner' || a === 'about' || a === 'pending' || a === 'forgot');
       if (!isPublic && !S.user) {
         /* بنفتكر الصفحة اللي كان بيفتحها (زي لينك مشاركة) ونرجّعه لها بعد الدخول */
         try { sessionStorage.setItem('edara_after_login', location.hash || '#/'); } catch (e) { }
-        location.hash = '#/login'; return;
+        location.hash = '#/start'; return;
       }
       let html = '';
       let st = S.profile && S.profile.status;
-      if (!isPublic && S.profile && S.profile.role !== 'owner' && st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
       if (!isPublic && (!S.subjects.length || S.dataUserId !== ((S.user && S.user.id) || ''))) {
         await loadStudentData();
         if (!S.subjects.length && S.profile && S.profile.role !== 'owner') {
           const fresh = await DB.profile().catch(() => null);
           if (fresh) { S.profile = fresh; st = fresh.status; }
-          if (st !== 'approved') { html = V.pending(); render(html, true); V.bindPending(); return; }
         }
       }
 
-      if (a === 'login') { html = V.login(); render(html, true); V.bindLogin(); return; }
-      if (a === 'register') { html = V.register(); render(html, true); V.bindRegister(); return; }
+      if (a === 'start') { html = V.start(); render(html, true); V.bindStart(); return; }
+      if (a === 'login') { location.hash = '#/owner'; return; }
+      if (a === 'register') { location.hash = '#/start'; return; }
       if (a === 'about') { html = V.about(); render(html, true); V.bindAbout(); return; }
-      if (a === 'pending') { html = V.pending(); render(html, true); V.bindPending(); return; }
-      if (a === 'forgot') { html = V.forgot(); render(html, true); V.bindForgot(); return; }
+      if (a === 'pending') { location.hash = '#/start'; return; }
+      if (a === 'forgot') { location.hash = '#/start'; return; }
       if (a === 'owner') { window.EdaraAdmin.route(parts.slice(1)); return; }
 
       if (a === '') { html = await V.home(); render(html); schedulePrefetch(); return; }
