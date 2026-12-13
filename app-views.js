@@ -1383,16 +1383,28 @@
     if (!bare && !hasNav) {
       const pg = U.root.querySelector('.page');
       if (pg) { pg.classList.add('has-float'); if (hasBar) pg.classList.add('has-bar'); }
-      const bar = document.createElement('div');
-      bar.className = hasBar ? 'floatnav above-bar' : 'floatnav';
-      bar.innerHTML = '<button type="button" class="fnbtn" id="fnBack" aria-label="رجوع">' + I.back + '</button>' +
-        '<a class="fnbtn" href="#/" aria-label="الرئيسية">' + I.home + '</a>';
-      U.root.appendChild(bar);
-      const b = bar.querySelector('#fnBack');
-      b.addEventListener('click', () => {
-        if (history.length > 1) history.back();
-        else location.hash = '#/';
-      });
+      /* أزرار الرجوع والرئيسية بتتحط في الشريط العلوي بدل الدواير العايمة،
+         عشان ما تغطيش نص الشرح وهو بيتقري. الدواير تفضل بس لو مفيش شريط علوي. */
+      const goBack = () => { if (history.length > 1) history.back(); else location.hash = '#/'; };
+      const tb = html.indexOf('class="page nonav"') === -1 ? U.root.querySelector('.page > .topbar') : null;
+      if (tb) {
+        const back = document.createElement('button');
+        back.type = 'button'; back.className = 'iconbtn ghost'; back.id = 'fnBack';
+        back.setAttribute('aria-label', 'رجوع'); back.innerHTML = I.back;
+        back.addEventListener('click', goBack);
+        const home = document.createElement('a');
+        home.className = 'iconbtn ghost'; home.href = '#/';
+        home.setAttribute('aria-label', 'الرئيسية'); home.innerHTML = I.home;
+        tb.insertBefore(back, tb.firstChild);
+        tb.appendChild(home);
+      } else if (html.indexOf('class="page nonav"') === -1) {
+        const bar = document.createElement('div');
+        bar.className = hasBar ? 'floatnav above-bar' : 'floatnav';
+        bar.innerHTML = '<button type="button" class="fnbtn" id="fnBack" aria-label="رجوع">' + I.back + '</button>' +
+          '<a class="fnbtn" href="#/" aria-label="الرئيسية">' + I.home + '</a>';
+        U.root.appendChild(bar);
+        bar.querySelector('#fnBack').addEventListener('click', goBack);
+      }
     }
     window.scrollTo(0, 0);
   }
