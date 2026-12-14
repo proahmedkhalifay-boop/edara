@@ -500,12 +500,13 @@
   }
 
   /* ---------------- شرح الدكتور (نسخة مكتوبة من المحاضرة) — خلف فلاج ---------------- */
+  /* الشاشة مفتوحة للجميع بعد ما اتعتمدت. للقفل المؤقت: ?flags=off أو edara_flag_doctor='0' */
   window.EdaraDoctorFlag = function () {
     try {
-      if (/(^|[?&])flags?=[^&]*(doctor|dr\b)/.test(location.search)) return true;
-      if (localStorage.getItem('edara_flag_doctor') === '1') return true;
-    } catch (e) { }
-    return false;
+      if (/(^|[?&])flags?=[^&]*(off|0)/.test(location.search)) return false;
+      if (localStorage.getItem('edara_flag_doctor') === '0') return false;
+      return true;
+    } catch (e) { return true; }
   };
   /* النص بيتقسم أقسام: أي سطر قصير بينتهي بنقطتين، أو سطر بيبدأ بـ ## ، يبقى عنوان */
   function transcriptSections(txt) {
