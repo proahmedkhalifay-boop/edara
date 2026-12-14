@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'pilot4',
-  buildTime: '14/12 02:00',
+  build: 'pilot5',
+  buildTime: '14/12 11:20',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
@@ -176,11 +176,24 @@ window.EdaraLevels = (function () {
     if ('requestIdleCallback' in window) return requestIdleCallback(fn, { timeout: 600 });
     return setTimeout(fn, 40);
   }
+  /* لو مساحة الجهاز اتملت: نفضّي كاش الأسئلة (بيتحمّل تاني بسهولة) ونحاول تاني،
+     عشان نص المحاضرات يفضل متخزن ويفتح أوفلاين */
+  function persist(key, json) {
+    try { localStorage.setItem(CACHE_TAG + key, json); return true; }
+    catch (e) {
+      try {
+        const drop = [];
+        for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(CACHE_TAG + 'q:') === 0) drop.push(k); }
+        if (drop.length) { drop.forEach(k => localStorage.removeItem(k)); localStorage.setItem(CACHE_TAG + key, json); return true; }
+      } catch (e2) { }
+      return false;
+    }
+  }
   function flushNow() {
     if (!waiting.size) return;
     const items = Array.from(waiting.entries());
     waiting.clear();
-    for (const [k, v] of items) { try { localStorage.setItem(CACHE_TAG + k, JSON.stringify(v)); } catch (e) { } }
+    for (const [k, v] of items) { try { persist(k, JSON.stringify(v)); } catch (e) { } }
   }
   function cSet(key, value) {
     waiting.set(key, value);
@@ -188,7 +201,7 @@ window.EdaraLevels = (function () {
     flushQueued = true;
     idle(() => { flushQueued = false; flushNow(); });
   }
-  function cSetNow(key, value) { waiting.delete(key); try { localStorage.setItem(CACHE_TAG + key, JSON.stringify(value)); } catch (e) { } }
+  function cSetNow(key, value) { waiting.delete(key); try { persist(key, JSON.stringify(value)); } catch (e) { } }
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', flushNow);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
@@ -362,10 +375,11 @@ window.EdaraLevels = (function () {
     async warmContent() {
       if (!cloud) return { ok: false };
       const haveChapters = Object.keys(CC.chapters).length > 0;
-      if (this.contentCached() && haveChapters) { this.prefetchQuestions(); return { ok: true, fromCache: true }; }
+      if (this.contentCached() && haveChapters) { this._scheduleWarm(); return { ok: true, fromCache: true }; }
+      /* الخفيف الأول: المواد وقايمة الفصول بدون نص المحاضرات، عشان الشاشة تفتح بسرعة */
       const [subsRes, chsRes] = await Promise.all([
         sb.from('subjects').select('*').order('sort'),
-        sb.from('chapters').select('*').order('number')
+        sb.from('chapters').select('id,subject_id,number,title,pages_from,pages_to').order('number')
       ]);
       if (subsRes.error) throw subsRes.error;
       if (chsRes.error) throw chsRes.error;
@@ -373,10 +387,98 @@ window.EdaraLevels = (function () {
       cSetNow('subjects', CC.subjects);
       const grouped = {};
       (chsRes.data || []).forEach(c => { (grouped[c.subject_id] = grouped[c.subject_id] || []).push(c); });
-      Object.keys(grouped).forEach(k => { CC.chapters[k] = grouped[k]; cSetNow('ch:' + k, grouped[k]); });
+      /* قايمة الفصول الخفيفة متمسحش نص المحاضرات المتخزن قبل كده (الأوفلاين بيعتمد عليه) */
+      Object.keys(grouped).forEach(k => {
+        const prev = CC.chapters[k] || cGet('ch:' + k) || [];
+        const byId = {}; prev.forEach(c => { byId[c.id] = c; });
+        const merged = grouped[k].map(c => {
+          const p2 = byId[c.id];
+          if (p2 && p2.explain !== undefined) return Object.assign({}, c, { explain: p2.explain, points: p2.points, elements: p2.elements });
+          return c;
+        });
+        CC.chapters[k] = merged; cSetNow('ch:' + k, merged);
+      });
       flushNow();
-      this.prefetchQuestions();
+      this._scheduleWarm();
       return { ok: true, subjects: CC.subjects.length, chapters: (chsRes.data || []).length };
+    },
+    /* نص المحاضرات والأسئلة: بعد أول رسمة، في وقت الفراغ، مش في مسار أي شاشة */
+    _warmScheduled: false,
+    _scheduleWarm() {
+      if (this._warmScheduled) return; this._warmScheduled = true;
+      /* التحميل الخلفي ميتزاحمش مع أي شاشة: بيبدأ بعد ما التطبيق يهدى، وبهدوء */
+      let slow = false;
+      try { const cn = navigator.connection || {}; slow = !!cn.saveData || /(^|-)2g$/.test(cn.effectiveType || '') || cn.effectiveType === 'slow-2g'; } catch (e) { }
+      const run = () => {
+        if (slow) return;
+        this.warmBodies().then(() => this.prefetchQuestions()).catch(() => { });
+      };
+      setTimeout(() => { if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 8000 }); else run(); }, 20000);
+    },
+    /* نص الفصل بيتحمّل لما يحتاجه فعلاً (فتح فصل/كروت/بحث/خطة)، وبيتخزن عشان يفتح أوفلاين بعد كده */
+    async chapterBody(subjectId) {
+      const list = await this.chapters(subjectId);
+      if (!cloud) return list;
+      const missing = list.filter(c => c.explain === undefined || c.elements === undefined);
+      if (!missing.length) return list;
+      if (offlineNow()) return list;
+      try {
+        const { data, error } = await sb.from('chapters').select('id,explain,points,elements').in('id', missing.map(c => c.id));
+        if (error || !data) return list;
+        const byId = {}; data.forEach(r => byId[r.id] = r);
+        const merged = list.map(c => byId[c.id] ? Object.assign({}, c, { explain: byId[c.id].explain || [], points: byId[c.id].points || [], elements: byId[c.id].elements || [] }) : c);
+        CC.chapters[subjectId] = merged; cSet('ch:' + subjectId, merged);
+        return merged;
+      } catch (e) { return list; }
+    },
+    async warmBodies() {
+      if (!cloud) return { ok: false };
+      const sids = Object.keys(CC.chapters);
+      for (const sid of sids) {
+        if (offlineNow()) break;
+        await this.chapterBody(sid);
+        await new Promise(r => setTimeout(r, 500));
+      }
+      return { ok: true, subjects: sids.length };
+    },
+    /* أعداد الأسئلة لكل مستوى: استعلام خفيف بدل ما الشاشة تسحب بنك الأسئلة كله */
+    async questionsByIds(ids) {
+      const list = (ids || []).filter(Boolean).slice(0, 60);
+      if (!list.length) return [];
+      if (!cloud || offlineNow()) {
+        const out = [];
+        Object.keys(CC.questions).forEach(cid => CC.questions[cid].forEach(q => { if (list.indexOf(q.id) > -1) out.push(q); }));
+        return out;
+      }
+      try {
+        const { data, error } = await sb.from('questions').select('id,prompt,chapter_id,level,type').in('id', list);
+        if (error || !data) return [];
+        return data;
+      } catch (e) { return []; }
+    },
+    async chapterIds(subjectId) {
+      const list = await this.chapters(subjectId);
+      return (list || []).map(c => c.id);
+    },
+    async subjectLevelCounts(subjectId) {
+      const key = 'lc:' + subjectId;
+      const cached = cGet(key);
+      if (cached && cached.at && (Date.now() - cached.at) < 6 * 3600 * 1000) return cached.v;
+      const ids = await this.chapterIds(subjectId);
+      const out = { easy: 0, medium: 0, hard: 0, total: 0 };
+      if (!ids.length) return out;
+      if (offlineNow()) { const st = cGet(key); if (st && st.v) return st.v; return this._countsFromCache(ids, out); }
+      try {
+        const { data, error } = await sb.from('questions').select('chapter_id,level').in('chapter_id', ids);
+        if (error || !data) return this._countsFromCache(ids, out);
+        data.forEach(q => { const l = q.level === 'easy' || q.level === 'hard' ? q.level : 'medium'; out[l]++; out.total++; });
+        cSet(key, { at: Date.now(), v: out });
+        return out;
+      } catch (e) { return this._countsFromCache(ids, out); }
+    },
+    _countsFromCache(ids, out) {
+      ids.forEach(id => { (CC.questions[id] || []).forEach(q => { const l = q.level === 'easy' || q.level === 'hard' ? q.level : 'medium'; out[l]++; out.total++; }); });
+      return out;
     },
     /* بنك الأسئلة بيتحمّل في الخلفية وقت ما الجهاز فاضي: الشاشة تفتح بسرعة،
        والتحميل يخلص قبل ما يحتاجه الطالب، والأوفلاين يبقى كامل. */
@@ -970,7 +1072,7 @@ window.EdaraLevels = (function () {
     setTimeout(() => { if (online()) DB.flushOps().catch(() => { }); }, 4000);
   }
 
-  window.Edara = { DB, CFG };
+  window.Edara = { DB, CFG, offline: offlineNow };
 })();
 
 ;
@@ -1133,7 +1235,7 @@ window.EdaraLevels = (function () {
     } catch (e) { }
     const subs = await DB.subjects();
     const out = [];
-    const chapterLists = await Promise.all(subs.map(s => DB.chapters(s.id).catch(() => [])));
+    const chapterLists = await Promise.all(subs.map(s => (DB.chapterBody ? DB.chapterBody(s.id) : DB.chapters(s.id)).catch(() => [])));
     const qLists = await Promise.all(chapterLists.map(list => Promise.all(list.map(c => DB.questions(c.id).catch(() => [])))));
     for (const [si, s] of subs.entries()) {
       out.push({ kind: 'subject', subjectId: s.id, subjectName: s.name, title: s.name, text: s.doctor, href: '#/subject/' + s.id });
