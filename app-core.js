@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-15a',
-  build: 'pilot15',
-  buildTime: '15/12 00:20',
+  build: 'pilot16',
+  buildTime: '15/12 00:25',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
@@ -166,7 +166,7 @@ window.EdaraLevels = (function () {
   /* ---------- كاش المحتوى: يخلي التنقل فوري ويشتغل أوفلاين ----------
      كل حاجة متخزنة على مفتاح صغير لوحدها (المواد، فصول كل مادة، أسئلة كل فصل)
      والكتابة بتتأجل لوقت فراغ الجهاز، عشان مايتجمّدش التطبيق على موبايل ضعيف. */
-  const CACHE_TAG = 'edara_c_' + ((window.Edara && window.Edara.CFG && window.Edara.CFG.contentVersion) || 'v1') + ':';
+  const CACHE_TAG = 'edara_c_' + ((window.EDARA_CONFIG && window.EDARA_CONFIG.contentVersion) || (window.Edara && window.Edara.CFG && window.Edara.CFG.contentVersion) || 'v1') + ':';
   function cGet(key) {
     try { const raw = localStorage.getItem(CACHE_TAG + key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
   }
