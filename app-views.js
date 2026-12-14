@@ -513,18 +513,20 @@
     const blocks = String(txt || '').split(/\n{2,}/).map(x => x.trim()).filter(Boolean);
     const out = [];
     let cur = { h: '', ps: [] };
+    const push = () => { if (cur.h || cur.ps.length) out.push(cur); };
     blocks.forEach(b => {
-      const flat = b.replace(/\s+/g, ' ').trim();
-      const md = /^##\s+/.test(flat);
-      const isHead = md || (flat.length <= 70 && /:$/.test(flat) && !/[.؟!]/.test(flat));
+      const lines = b.split('\n').map(x => x.trim()).filter(Boolean);
+      const first = lines[0] || '';
+      /* عنوان: سطر قصير بينتهي بنقطتين، أو سطر بيبدأ بـ ## — حتى لو جوه بلوك فيه كلام بعده */
+      const isHead = /^##\s+/.test(first) || (first.length <= 70 && /:$/.test(first) && !/[.؟!]/.test(first));
       if (isHead) {
-        if (cur.h || cur.ps.length) out.push(cur);
-        cur = { h: flat.replace(/^##\s+/, '').replace(/:$/, ''), ps: [] };
-      } else {
-        cur.ps.push(flat);
+        push();
+        cur = { h: first.replace(/^##\s+/, '').replace(/:$/, ''), ps: [] };
+        lines.shift();
       }
+      if (lines.length) cur.ps.push(lines.join(' ').replace(/\s+/g, ' '));
     });
-    if (cur.h || cur.ps.length) out.push(cur);
+    push();
     return out.filter(x => x.h || x.ps.length);
   }
   function transcriptStats(txt) {
@@ -550,7 +552,7 @@
       (mock ? '<span class="chip amber">نموذج عرض</span>' : '<span class="chip green">متاح</span>') + '</div>' +
       '<div class="row small muted drmeta"><span class="chip gray">' + ar(st.words) + ' كلمة</span>' +
       '<span class="chip gray">~' + ar(st.minutes) + ' دقيقة قراءة</span>' +
-      '<span class="chip gray">' + ar(secs.filter(x => x.h).length) + ' أقسام</span></div>' +
+      (secs.filter(x => x.h).length ? '<span class="chip gray">' + ar(secs.filter(x => x.h).length) + ' أقسام</span>' : '') + '</div>' +
       '<div class="small muted" style="margin-top:10px;line-height:1.9">النص ده نفس كلام المحاضرة، مكتوب زي ما اتقال. تقدر تقراه كله أو تروح للقسم اللي محتاجه.</div>' +
       '</div>';
     const toc = secs.some(x => x.h) ? '<div class="card tight drtoc"><b class="small">أقسام المحاضرة</b><div class="drchips">' +
