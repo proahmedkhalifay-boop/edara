@@ -727,6 +727,7 @@
         const sNames = [].map.call(sub.options, o => (o.value ? o.textContent : ''));
         const out = await T.transcribe(file, {
           vocab: T.vocabulary(sName, chs, sNames),
+          subjectName: sName,
           onStage: txt => setState('amber', txt),
           onUpload: p => setState('amber', 'بيرفع ' + p + '٪'),
           onCompressed: z => {
@@ -735,7 +736,10 @@
         });
         if (ta) ta.value = out.text;
         const w = out.text.split(/\s+/).filter(Boolean).length;
-        setState('green', 'خلص التفريغ — ' + w + ' كلمة، راجع النص وعدّله قبل النشر');
+        const nsec = out.text.split(/\n/).filter(x => /:\s*$/.test(x.trim())).length;
+        setState('green', out.sectioned
+          ? 'خلص التفريغ — ' + w + ' كلمة في ' + nsec + ' أقسام، راجع النص وعدّله قبل النشر'
+          : 'خلص التفريغ — ' + w + ' كلمة (التقسيم لأقسام مظبطش، النص كله في خانة واحدة)');
       } catch (e) {
         setState('red', (e && e.message) || 'مش عارف أفرّغ');
         if (e && e.kind === 'key') { const i = document.getElementById('trKey'); if (i) i.focus(); }

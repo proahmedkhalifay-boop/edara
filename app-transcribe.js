@@ -2,17 +2,22 @@
    المفتاح بيتخزن في متصفح المالك بس (localStorage)، ومبيتبعتش لأي مكان غير جوجل. */
 (function () {
   const KEY_STORE = 'edara_tr_key';
-  const API = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+  const FILES_API = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
+  const API = 'https://generativelanguage.googleapis.com/v1beta';
   const MODEL = 'gemini-transcribe-1';
+  const SECTIONS_MODEL = 'gemini-3.5-flash-lite';
+  const MIME = 'audio/mpeg';
   const SR = 16000;              /* 16 كيلو هرتز */
   const KBPS = 24;               /* مونو 24 كيلوبت — التسجيل الطويل يفضل صغير */
-  const INLINE_MAX = 14 * 1024 * 1024; /* أقصى حجم MP3 بيتبعت مباشرة في الطلب */
+  const TIMEOUT_MS = 90000;      /* مهلة لكل طلب على حدة */
+  const CHUNK = 8388608;         /* الرفع المجزأ لازم يكون مضاعف ٨ ميجا */
 
   function getKey() { try { return (localStorage.getItem(KEY_STORE) || '').trim(); } catch (e) { return ''; } }
   function setKey(k) {
     try { if (k) localStorage.setItem(KEY_STORE, String(k).trim()); else localStorage.removeItem(KEY_STORE); } catch (e) { }
   }
   function maskKey(k) { k = k || getKey(); return k ? '••••••••' + k.slice(-4) : ''; }
+  function err(kind, msg) { const e = new Error(msg); e.kind = kind; return e; }
 
   /* الصوت بيتفك، بيتحول 16 كيلو مونو، وبيتضغط MP3 جوه المتصفح */
   async function compress(file, onStage) {
@@ -57,27 +62,40 @@
     return { bytes: out, seconds: audio.duration, sampleRate: SR };
   }
 
-  function toBase64(u8) {
-    let s = '';
-    const CH = 0x8000;
-    for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
-    return btoa(s);
+  /* طلب XHR واحد: مهلة، ونسبة رفع حقيقية لما يكون فيه جسم بيترفع */
+  function request(opts) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const limit = opts.timeoutMs || TIMEOUT_MS;
+      const started = Date.now();
+      xhr.open(opts.method || 'POST', opts.url, true);
+      xhr.timeout = limit;
+      const h = opts.headers || {};
+      Object.keys(h).forEach(k => { try { xhr.setRequestHeader(k, h[k]); } catch (e) { } });
+      if (opts.onUpload) xhr.upload.onprogress = e => { if (e.lengthComputable && e.total) opts.onUpload(Math.round(e.loaded / e.total * 100)); };
+      const head = name => { try { return xhr.getResponseHeader(name); } catch (e) { return null; } };
+      xhr.onload = () => {
+        let payload = null;
+        try { payload = JSON.parse(xhr.responseText); } catch (e) { payload = null; }
+        const out = { status: xhr.status, payload, text: xhr.responseText, headers: {}, ms: Date.now() - started, header: head };
+        (opts.wantHeaders || []).forEach(n => { out.headers[n] = head(n); });
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(out);
+        try { console.error('[transcribe] ' + (opts.label || '') + ' HTTP ' + xhr.status + ' after ' + out.ms + 'ms', xhr.responseText.slice(0, 4000)); } catch (e) { }
+        reject(mapError(xhr.status, payload));
+      };
+      xhr.onerror = () => {
+        try { console.error('[transcribe] ' + (opts.label || '') + ' network error after ' + (Date.now() - started) + 'ms'); } catch (e) { }
+        reject(err('network', 'مفيش اتصال بجوجل. التسجيل لسه متخزن عندك — جرّب تاني.'));
+      };
+      xhr.ontimeout = () => {
+        try { xhr.abort(); } catch (e) { }
+        try { console.warn('[transcribe] ' + (opts.label || '') + ' timeout after ' + (Date.now() - started) + 'ms (limit ' + limit + 'ms)'); } catch (e) { }
+        reject(err('timeout', 'خد وقت أكبر من المتوقع، جرّب تاني.'));
+      };
+      xhr.onabort = () => reject(err('timeout', 'خد وقت أكبر من المتوقع، جرّب تاني.'));
+      try { xhr.send(opts.body === undefined ? null : opts.body); } catch (e) { reject(err('network', 'مش قادر أبعت الطلب. جرّب تاني.')); }
+    });
   }
-
-  function buildBody(mp3b64, vocab) {
-    return {
-      model: MODEL,
-      input: [{ type: 'audio', data: mp3b64, mime_type: 'audio/mp3' }],
-      generation_config: {
-        transcription_config: {
-          language_codes: ['ar-EG'],
-          custom_vocabulary: (vocab || []).slice(0, 1000)
-        }
-      }
-    };
-  }
-
-  function err(kind, msg) { const e = new Error(msg); e.kind = kind; return e; }
 
   function mapError(status, payload) {
     const obj = Array.isArray(payload) ? payload[0] : payload;
@@ -97,49 +115,116 @@
     return err('other', 'التفريغ وقف (' + status + '): ' + (text || 'سبب غير معروف'));
   }
 
+  /* ١) رفع التسجيل عبر Files API ونجيب الـ uri */
+  async function uploadAudio(bytes, key, onProgress, timeoutMs) {
+    const startHeaders = {
+      'x-goog-api-key': key,
+      'content-type': 'application/json',
+      'x-goog-upload-protocol': 'resumable',
+      'x-goog-upload-command': 'start',
+      'x-goog-upload-header-content-length': String(bytes.length),
+      'x-goog-upload-header-content-type': MIME,
+      'x-goog-upload-file-name': 'lecture'
+    };
+    const start = await request({
+      url: FILES_API, headers: startHeaders, label: 'upload-start',
+      body: JSON.stringify({ file: { mime_type: MIME, size_bytes: bytes.length } }),
+      timeoutMs: timeoutMs
+    });
+    const url = start.headers['x-goog-upload-url'] || start.header('x-goog-upload-url');
+    if (!url) throw err('upload', 'مش قادر أبدأ رفع التسجيل. جرّب تاني.');
+    const base = {
+      'x-goog-api-key': key,
+      'x-goog-upload-protocol': 'resumable',
+      'content-type': MIME,
+      'x-goog-upload-header-content-length': String(bytes.length),
+      'x-goog-upload-header-content-type': MIME,
+      'x-goog-upload-file-name': 'lecture'
+    };
+    let off = 0, last = null;
+    do {
+      const end = Math.min(off + CHUNK, bytes.length);
+      const isLast = end === bytes.length;
+      const headers = Object.assign({}, base, {
+        'x-goog-upload-command': isLast ? 'upload, finalize' : 'upload',
+        'x-goog-upload-offset': String(off)
+      });
+      const from = off, total = bytes.length;
+      last = await request({
+        url: url, headers: headers, label: 'upload-chunk',
+        body: bytes.subarray(off, end),
+        onUpload: p => { if (onProgress) onProgress(Math.min(99, Math.round((from + (end - from) * p / 100) / total * 100))); },
+        timeoutMs: timeoutMs
+      });
+      off = end;
+    } while (off < bytes.length);
+    const f = last && last.payload && last.payload.file;
+    if (!f || !f.uri) throw err('upload', 'الرفع خلص بس مفيش ملف — جرّب تاني.');
+    if (f.state && f.state !== 'ACTIVE') throw err('upload', 'الملف لسه بيتجهز (' + f.state + '). جرّب تاني بعد لحظات.');
+    if (onProgress) onProgress(100);
+    return f.uri;
+  }
+
+  /* ٢) التفريغ نفسه */
+  async function transcribeAudio(uri, key, vocab, timeoutMs) {
+    const body = {
+      model: MODEL,
+      generation_config: {
+        transcription_config: {
+          mode: 'smart',
+          language_codes: ['ar-EG'],
+          custom_vocabulary: (vocab || []).slice(0, 1000)
+        }
+      },
+      input: [{ type: 'user_input', content: [{ type: 'audio', mime_type: MIME, uri: uri }] }]
+    };
+    const r = await request({
+      url: API + '/interactions', label: 'interactions',
+      headers: { 'x-goog-api-key': key, 'content-type': 'application/json', 'accept': 'application/json' },
+      body: JSON.stringify(body), timeoutMs: timeoutMs
+    });
+    const text = extractText(r.payload);
+    if (!text) throw err('empty', 'جوجل رجّع رد فاضي — يمكن التسجيل مافيهوش كلام واضح. جرّب تاني.');
+    return text;
+  }
+
+  /* ٣) تقسيم النص لأقسام بعناوين */
+  function sectionPrompt(subjectName, transcript) {
+    return 'ده تفريغ محاضرة جامعية بالعامية المصرية في مادة ' + (subjectName || 'الإدارة التعليمية') + '.\n\n' +
+      'قسّمه لأقسام موضوعية بالقواعد دي بالحرف:\n' +
+      '- من ٦ لـ ١٢ قسم.\n' +
+      '- كل قسم يبدأ بسطر عنوان قصير من ٣ لـ ٨ كلمات وينتهي بنقطتين «:» وبعده سطر جديد.\n' +
+      '- تحت كل عنوان فقرة أو فقرتين من نص المحاضرة نفسه.\n' +
+      '- انقل الكلام زي ما هو. ممنوع تعيد الصياغة أو تختصر أو تلخّص أو تضيف شرح من عندك.\n' +
+      '- متكتبش مقدمة ولا خاتمة ولا أي تعليق.\n' +
+      '- سيب المصطلحات زي ما هي.\n\n' +
+      'النص:\n' + transcript;
+  }
+  async function splitSections(transcript, subjectName, key, timeoutMs) {
+    const r = await request({
+      url: API + '/models/' + SECTIONS_MODEL + ':generateContent', label: 'sections',
+      headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: sectionPrompt(subjectName, transcript) }] }] }),
+      timeoutMs: timeoutMs
+    });
+    const p = r.payload;
+    const t = p && p.candidates && p.candidates[0] && p.candidates[0].content && p.candidates[0].content.parts && p.candidates[0].content.parts[0]
+      ? p.candidates[0].content.parts[0].text : '';
+    return String(t || '').trim();
+  }
+
   function extractText(payload) {
     const obj = Array.isArray(payload) ? payload[0] : payload;
     const steps = (obj && obj.steps) || [];
-    const out = [];
-    steps.forEach(s => {
-      if (!s || s.type !== 'model_output' || !Array.isArray(s.content)) return;
-      s.content.forEach(c => { if (c && c.type === 'text' && c.text) out.push(String(c.text)); });
-    });
-    return out.join('\n').trim();
-  }
-
-  /* النداء الفعلي: XHR عشان نقدر نورّي نسبة الرفع الحقيقية، وبمهلة محددة عشان مفيش تعليق */
-  const TIMEOUT_MS = 90000;
-  function callApi(body, key, onUpload, timeoutMs) {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
-      const limit = timeoutMs || TIMEOUT_MS;
-      const started = Date.now();
-      xhr.open('POST', API, true);
-      xhr.timeout = limit;
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.setRequestHeader('x-goog-api-key', key);
-      if (onUpload) xhr.upload.onprogress = e => { if (e.lengthComputable && e.total) onUpload(Math.round(e.loaded / e.total * 100)); };
-      xhr.onload = () => {
-        let payload = null;
-        try { payload = JSON.parse(xhr.responseText); } catch (e) { payload = null; }
-        if (xhr.status >= 200 && xhr.status < 300) return resolve(payload);
-        /* تشخيص: الحالة والرد كاملين في الكونسول */
-        try { console.error('[transcribe] HTTP ' + xhr.status + ' after ' + (Date.now() - started) + 'ms', xhr.responseText.slice(0, 4000)); } catch (e) { }
-        reject(mapError(xhr.status, payload));
-      };
-      xhr.onerror = () => {
-        try { console.error('[transcribe] network error after ' + (Date.now() - started) + 'ms', xhr.status, xhr.responseText); } catch (e) { }
-        reject(err('network', 'مفيش اتصال بجوجل. التسجيل لسه متخزن عندك — جرّب تاني.'));
-      };
-      xhr.ontimeout = () => {
-        try { xhr.abort(); } catch (e) { }
-        try { console.warn('[transcribe] timeout after ' + (Date.now() - started) + 'ms (limit ' + limit + 'ms)'); } catch (e) { }
-        reject(err('timeout', 'خد وقت أكبر من المتوقع، جرّب تاني.'));
-      };
-      xhr.onabort = () => reject(err('timeout', 'خد وقت أكبر من المتوقع، جرّب تاني.'));
-      try { xhr.send(JSON.stringify(body)); } catch (e) { reject(err('network', 'مش قادر أبعت الطلب. جرّب تاني.')); }
-    });
+    for (let i = 0; i < steps.length; i++) {
+      const s = steps[i];
+      if (!s || !Array.isArray(s.content)) continue;
+      for (let j = 0; j < s.content.length; j++) {
+        const c = s.content[j];
+        if (c && c.type === 'text' && c.text) return String(c.text).trim();
+      }
+    }
+    return '';
   }
 
   /* الكلمات اللي بندرب عليها المحرك: أسماء المواد والفصول من التطبيق */
@@ -164,18 +249,25 @@
     if (!key) throw err('nokey', 'محتاج مفتاح التفريغ الأول');
     const t0 = Date.now();
     const z = await compress(file, opts.onStage);
-    const mp3 = z.bytes;
-    if (mp3.length > INLINE_MAX) throw err('large', 'التسجيل أطول من اللي بيتبعت في طلب واحد (حوالي ٥٥ دقيقة). قسّمه لجزئين.');
-    if (opts.onCompressed) opts.onCompressed({ bytes: mp3.length, seconds: z.seconds });
+    if (opts.onCompressed) opts.onCompressed({ bytes: z.bytes.length, seconds: z.seconds });
     if (opts.onStage) opts.onStage('بيرفع التسجيل…');
-    const payload = await callApi(buildBody(toBase64(mp3), opts.vocab), key, opts.onUpload, opts.timeoutMs);
-    const text = extractText(payload);
-    if (!text) throw err('empty', 'جوجل رجّع رد فاضي — يمكن التسجيل مافيهوش كلام واضح. جرّب تاني.');
-    return { text, bytes: mp3.length, seconds: z.seconds, ms: Date.now() - t0 };
+    const uri = await uploadAudio(z.bytes, key, opts.onUpload, opts.timeoutMs);
+    if (opts.onStage) opts.onStage('بيفرّغ…');
+    const raw = await transcribeAudio(uri, key, opts.vocab, opts.timeoutMs);
+    let text = raw, sectioned = false;
+    if (opts.onStage) opts.onStage('بيقسم الأقسام…');
+    try {
+      const s = await splitSections(raw, opts.subjectName, key, opts.timeoutMs);
+      if (s && s.split(/\n/).filter(x => /:\s*$/.test(x.trim())).length >= 2) { text = s; sectioned = true; }
+    } catch (e) {
+      try { console.warn('[transcribe] sections failed: ' + (e && e.message)); } catch (_) { }
+    }
+    return { text: text, raw: raw, sectioned: sectioned, bytes: z.bytes.length, seconds: z.seconds, ms: Date.now() - t0 };
   }
 
   window.EdaraTranscribe = {
-    getKey, setKey, maskKey, compress, transcribe, vocabulary, buildBody, extractText, mapError,
-    MODEL, SR, KBPS, INLINE_MAX, TIMEOUT_MS
+    getKey, setKey, maskKey, compress, transcribe, vocabulary, extractText, mapError, sectionPrompt,
+    uploadAudio, transcribeAudio, splitSections,
+    MODEL, SECTIONS_MODEL, MIME, SR, KBPS, TIMEOUT_MS, CHUNK
   };
 })();

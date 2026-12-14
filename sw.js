@@ -1,6 +1,6 @@
 /* pilot9: real transcription (Gemini Transcribe 1) */
-const CACHE='edara-pilot11';
-const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "lame.min.js?h=5a6238f8", "app-transcribe.js?h=11f51c5f", "app-core.js?h=fc85d40e", "app-views.js?h=41ca50d5", "app-admin.js?h=ed9c1ffd"];
+const CACHE='edara-pilot12';
+const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "lame.min.js?h=5a6238f8", "app-transcribe.js?h=1a8d7e61", "app-core.js?h=e09e6adc", "app-views.js?h=41ca50d5", "app-admin.js?h=4f5f9117"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
