@@ -632,8 +632,8 @@
       '<div class="keybox" id="trKeyBox">' + keyBoxHtml() + '</div>' +
       '<div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px">' +
       '<button type="button" class="btn btn-primary btn-sm" id="trBtn" style="width:auto;padding:10px 18px">' + MIC + ' فرّغ التسجيل</button>' +
-      '<span class="chip amber" id="trState">حط ملف صوتي ومفتاح التفريغ</span>' +
       '<span class="small muted" id="trTimer"></span><span class="small muted" id="trMeta"></span></div>' +
+      '<div style="margin-top:10px"><span class="chip amber" id="trState">حط ملف صوتي ومفتاح التفريغ</span></div>' +
       '<div class="small muted" style="margin-top:8px;line-height:1.9">الزر بيضغط التسجيل على جهازك (١٦ كيلو مونو) وبيبعته لمحرك التفريغ، والنص بيرجع في الخانة تحت تعدّله قبل ما تنشر. ولو حبيت تلزق النص بنفسك زي الأول، ده لسه شغال.</div>' +
       '<div class="field" style="margin-top:12px"><label>نص المحاضرة</label><textarea id="trText" style="min-height:240px;line-height:2" placeholder="الصق نص المحاضرة هنا، أو اكتبه بنفسك. سطر قصير بينتهي بنقطتين (:) بيتحول لعنوان قسم، والسطر الفاضي بيفصل بين الفقرات">' + esc(editing ? editing.body : '') + '</textarea></div>' +
       '<div class="field" style="margin-top:10px"><label>عنوان المحاضرة</label><input name="title" id="lectTitle" placeholder="محاضرة ١ — يعني إيه إدارة تعليمية" value="' + esc(editing ? editing.title : '') + '"></div></div>' +
