@@ -731,6 +731,7 @@
           subjectName: sName,
           onStage: txt => setState('amber', txt),
           onUpload: p => setState('amber', 'بيرفع ' + p + '٪'),
+          onRetry: (n, wait) => setState('amber', 'جوجل مش مستجيب — إعادة محاولة ' + n + ' بعد ' + Math.round(wait / 1000) + ' ث'),
           onCompressed: z => {
             if (mt) mt.textContent = (Math.round(z.bytes / 104857.6) / 10) + ' ميجا لـ ' + Math.round(z.seconds) + ' ث · ' + buildTag;
           }
@@ -738,9 +739,10 @@
         if (ta) ta.value = out.text;
         const w = out.text.split(/\s+/).filter(Boolean).length;
         const nsec = out.text.split(/\n/).filter(x => /:\s*$/.test(x.trim())).length;
-        setState('green', out.sectioned
-          ? 'خلص التفريغ — ' + w + ' كلمة في ' + nsec + ' أقسام، راجع النص وعدّله قبل النشر'
-          : 'خلص التفريغ — ' + w + ' كلمة (التقسيم لأقسام مظبطش، النص كله في خانة واحدة)');
+        const pre = out.fallback ? 'خلص التفريغ بمحرك بديل — ' : 'خلص التفريغ — ';
+        setState('green', pre + (out.sectioned
+          ? w + ' كلمة في ' + nsec + ' أقسام، راجع النص وعدّله قبل النشر'
+          : w + ' كلمة (التقسيم لأقسام مظبطش، النص كله في خانة واحدة)'));
       } catch (e) {
         setState('red', (e && e.message) || 'مش عارف أفرّغ');
         if (e && e.kind === 'key') { const i = document.getElementById('trKey'); if (i) i.focus(); }
