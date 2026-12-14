@@ -1,3 +1,4 @@
+/* pilot5: desktop nav clearance on the study screen */
 const CACHE='edara-pilot5';
 const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "app-core.js?h=26bd5f43", "app-views.js?h=93fc30c5", "app-admin.js?h=140da307"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
