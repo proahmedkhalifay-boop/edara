@@ -534,42 +534,48 @@
     return { words, minutes: Math.max(1, Math.round(words / 170)) };
   }
   V.doctorTab = async function (ch) {
-    let rec = null;
-    try { rec = await DB.chapterLecture(ch.id); } catch (e) { rec = null; }
-    const mock = false;
-    const wrap = inner => '<div class="drwrap">' + inner + '</div>';
-    if (!rec || !String(rec.text || '').trim()) {
+    let list = [];
+    try { list = await DB.chapterLectures(ch.id); } catch (e) { list = []; }
+    list = (list || []).filter(r => r && String(r.text || '').trim());
+    if (!list.length) {
       return '<div class="card"><div class="empty" style="padding:30px 8px"><div class="em">' + I.layers + '</div>' +
         'شرح الدكتور لسه بيترفع<br><span class="small muted">النص المكتوب لمحاضرة الفصل هيظهر هنا أول ما الدكتور يرفعه.</span></div></div>';
     }
-    const txt = rec.text;
-    const secs = transcriptSections(txt);
-    const st = transcriptStats(txt);
-    const head = '<div class="card drhead">' +
-      '<div class="row between" style="align-items:flex-start;gap:10px"><div>' +
-      '<div class="small muted">نسخة مكتوبة من تسجيل المحاضرة</div>' +
-      '<h3 style="margin:4px 0 0">شرح الدكتور</h3></div>' +
-      (mock ? '<span class="chip amber">نموذج عرض</span>' : '<span class="chip green">متاح</span>') + '</div>' +
-      '<div class="row small muted drmeta"><span class="chip gray">' + ar(st.words) + ' كلمة</span>' +
-      '<span class="chip gray">~' + ar(st.minutes) + ' دقيقة قراءة</span>' +
-      (secs.filter(x => x.h).length ? '<span class="chip gray">' + ar(secs.filter(x => x.h).length) + ' أقسام</span>' : '') + '</div>' +
-      '<div class="small muted" style="margin-top:10px;line-height:1.9">النص ده نفس كلام المحاضرة، مكتوب زي ما اتقال. تقدر تقراه كله أو تروح للقسم اللي محتاجه.</div>' +
-      '</div>';
-    const toc = secs.some(x => x.h) ? '<div class="card tight drtoc"><b class="small">أقسام المحاضرة</b><div class="drchips">' +
-      secs.filter(x => x.h).map((x, i) => '<button class="chip drjump" data-sec="' + i + '">' + ar(i + 1) + '. ' + esc(x.h) + '</button>').join('') +
-      '</div></div>' : '';
-    let n = 0;
-    const body = secs.map(x => {
-      const idx = x.h ? n++ : -1;
-      return '<section class="drsec"' + (idx >= 0 ? ' id="drsec-' + idx + '"' : '') + '>' +
-        (x.h ? '<h3 class="drh"><span class="drn">' + ar(idx + 1) + '</span>' + esc(x.h) + '</h3>' : '') +
-        x.ps.map(t => '<p>' + bold(t) + '</p>').join('') + '</section>';
+    const many = list.length > 1;
+    return list.map((rec, li) => {
+      const txt = rec.text;
+      const secs = transcriptSections(txt);
+      const st = transcriptStats(txt);
+      const title = String(rec.title || '').trim() || 'شرح الدكتور';
+      const hcount = secs.filter(x => x.h).length;
+      const head = '<div class="card drhead">' +
+        '<div class="row between" style="align-items:flex-start;gap:10px"><div>' +
+        '<div class="small muted">نسخة مكتوبة من تسجيل المحاضرة</div>' +
+        '<h3 style="margin:4px 0 0">' + esc(title) + '</h3></div>' +
+        '<span class="chip green">متاح</span></div>' +
+        '<div class="row small muted drmeta">' +
+        (many ? '<span class="chip gray">محاضرة ' + ar(li + 1) + ' من ' + ar(list.length) + '</span>' : '') +
+        '<span class="chip gray">' + ar(st.words) + ' كلمة</span>' +
+        '<span class="chip gray">~' + ar(st.minutes) + ' دقيقة قراءة</span>' +
+        (hcount ? '<span class="chip gray">' + ar(hcount) + ' أقسام</span>' : '') + '</div>' +
+        '<div class="small muted" style="margin-top:10px;line-height:1.9">النص ده نفس كلام المحاضرة، مكتوب زي ما اتقال. تقدر تقراه كله أو تروح للقسم اللي محتاجه.</div>' +
+        '</div>';
+      const toc = hcount ? '<div class="card tight drtoc"><b class="small">أقسام المحاضرة</b><div class="drchips">' +
+        secs.filter(x => x.h).map((x, i) => '<button class="chip drjump" data-target="drsec-' + li + '-' + i + '">' + ar(i + 1) + '. ' + esc(x.h) + '</button>').join('') +
+        '</div></div>' : '';
+      let n = 0;
+      const body = secs.map(x => {
+        const idx = x.h ? n++ : -1;
+        return '<section class="drsec"' + (idx >= 0 ? ' id="drsec-' + li + '-' + idx + '"' : '') + '>' +
+          (x.h ? '<h3 class="drh"><span class="drn">' + ar(idx + 1) + '</span>' + esc(x.h) + '</h3>' : '') +
+          x.ps.map(t => '<p>' + bold(t) + '</p>').join('') + '</section>';
+      }).join('');
+      return '<div class="drwrap">' + head + toc + '<div class="card drbody">' + body + '</div></div>';
     }).join('');
-    return wrap(head + toc + '<div class="card drbody">' + body + '</div>');
   };
   V.bindDoctor = function () {
     document.querySelectorAll('.drjump').forEach(b => b.addEventListener('click', () => {
-      const el = document.getElementById('drsec-' + b.dataset.sec);
+      const el = document.getElementById(b.dataset.target || ('drsec-' + b.dataset.sec));
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }));
   };

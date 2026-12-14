@@ -8,7 +8,7 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'pilot6',
+  build: 'pilot7',
   buildTime: '14/12 17:35',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
@@ -431,25 +431,27 @@ window.EdaraLevels = (function () {
         return merged;
       } catch (e) { return list; }
     },
-    /* شرح الدكتور: محاضرة الفصل من جدول lectures، بتتخزن للأوفلاين */
-    async chapterLecture(chapterId) {
-      if (!chapterId) return null;
-      const key = 'lec:' + chapterId;
+    /* شرح الدكتور: محاضرات الفصل من جدول lectures، بتتخزن للأوفلاين (الأحدث الأول) */
+    async chapterLectures(chapterId) {
+      if (!chapterId) return [];
+      const key = 'lecs:' + chapterId;
       const cached = cGet(key);
-      if (!cloud || offlineNow()) return cached || null;
+      if (!cloud || offlineNow()) return cached || [];
       try {
         const { data, error } = await sb.from('lectures')
           .select('id,title,body,updated_at')
           .eq('chapter_id', chapterId)
-          .order('created_at', { ascending: false })
-          .limit(1);
-        if (error) return cached || null;
-        const row = (data && data[0]) || null;
-        if (!row) return null;
-        const v = { id: row.id, title: row.title, text: row.body, at: row.updated_at };
+          .order('created_at', { ascending: false });
+        if (error) return cached || [];
+        const v = (data || []).filter(r => String(r.body || '').trim())
+          .map(r => ({ id: r.id, title: r.title, text: r.body, at: r.updated_at }));
         cSet(key, v);
         return v;
-      } catch (e) { return cached || null; }
+      } catch (e) { return cached || []; }
+    },
+    async chapterLecture(chapterId) {
+      const list = await this.chapterLectures(chapterId);
+      return (list && list[0]) || null;
     },
     async lectures() {
       if (!cloud) return [];
@@ -478,14 +480,14 @@ window.EdaraLevels = (function () {
         if (error) throw error;
         id = data && data.id;
       }
-      cSet('lec:' + l.chapter_id, { id, title: payload.title, text: payload.body, at: payload.updated_at });
+      try { localStorage.removeItem(CACHE_TAG + 'lecs:' + l.chapter_id); localStorage.removeItem(CACHE_TAG + 'lec:' + l.chapter_id); } catch (e) { }
       return id;
     },
     async deleteLecture(id, chapterId) {
       if (!cloud) throw new Error('الحذف بيشتغل بعد ربط قاعدة البيانات');
       const { error } = await sb.from('lectures').delete().eq('id', id);
       if (error) throw error;
-      try { if (chapterId) localStorage.removeItem(CACHE_TAG + 'lec:' + chapterId); } catch (e) { }
+      try { if (chapterId) { localStorage.removeItem(CACHE_TAG + 'lecs:' + chapterId); localStorage.removeItem(CACHE_TAG + 'lec:' + chapterId); } } catch (e) { }
     },
     async warmBodies() {
       if (!cloud) return { ok: false };
