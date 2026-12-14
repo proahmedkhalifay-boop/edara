@@ -715,7 +715,8 @@
       }
       if (ta && ta.value.trim() && !confirm('فيه نص في الخانة. أستبدله بالنص اللي هيرجع من التفريغ؟')) return;
       tr.disabled = true;
-      if (mt) mt.textContent = '';
+      const buildTag = 'نسخة ' + (((window.Edara || {}).CFG || {}).build || '');
+      if (mt) mt.textContent = buildTag;
       const t0 = Date.now();
       const tick = () => { if (tm) tm.textContent = '⏱ ' + Math.floor((Date.now() - t0) / 1000) + ' ث'; };
       tick();
@@ -731,7 +732,7 @@
           onStage: txt => setState('amber', txt),
           onUpload: p => setState('amber', 'بيرفع ' + p + '٪'),
           onCompressed: z => {
-            if (mt) mt.textContent = '· ' + (Math.round(z.bytes / 104857.6) / 10) + ' ميجا لـ ' + Math.round(z.seconds) + ' ث';
+            if (mt) mt.textContent = (Math.round(z.bytes / 104857.6) / 10) + ' ميجا لـ ' + Math.round(z.seconds) + ' ث · ' + buildTag;
           }
         });
         if (ta) ta.value = out.text;

@@ -64,6 +64,10 @@
 
   /* طلب XHR واحد: مهلة، ونسبة رفع حقيقية لما يكون فيه جسم بيترفع */
   function request(opts) {
+    const tries = opts.noRetry ? 1 : 2;
+    return attempt(opts, tries, 1);
+  }
+  function attempt(opts, triesLeft, n) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       const limit = opts.timeoutMs || TIMEOUT_MS;
@@ -80,11 +84,16 @@
         const out = { status: xhr.status, payload, text: xhr.responseText, headers: {}, ms: Date.now() - started, header: head };
         (opts.wantHeaders || []).forEach(n => { out.headers[n] = head(n); });
         if (xhr.status >= 200 && xhr.status < 300) return resolve(out);
-        try { console.error('[transcribe] ' + (opts.label || '') + ' HTTP ' + xhr.status + ' after ' + out.ms + 'ms', xhr.responseText.slice(0, 4000)); } catch (e) { }
+        try { console.error('[transcribe] ' + (opts.label || '') + ' HTTP ' + xhr.status + ' after ' + out.ms + 'ms (attempt ' + n + ')', xhr.responseText.slice(0, 4000)); } catch (e) { }
+        if (xhr.status >= 500 && triesLeft > 1) {
+          setTimeout(() => attempt(opts, triesLeft - 1, n + 1).then(resolve, reject), 1500);
+          return;
+        }
         reject(mapError(xhr.status, payload));
       };
       xhr.onerror = () => {
-        try { console.error('[transcribe] ' + (opts.label || '') + ' network error after ' + (Date.now() - started) + 'ms'); } catch (e) { }
+        try { console.error('[transcribe] ' + (opts.label || '') + ' network error after ' + (Date.now() - started) + 'ms (attempt ' + n + ')'); } catch (e) { }
+        if (triesLeft > 1) { setTimeout(() => attempt(opts, triesLeft - 1, n + 1).then(resolve, reject), 1500); return; }
         reject(err('network', 'مفيش اتصال بجوجل. التسجيل لسه متخزن عندك — جرّب تاني.'));
       };
       xhr.ontimeout = () => {
@@ -102,17 +111,20 @@
     const er = (obj && obj.error) || {};
     const text = String(er.message || '');
     const reason = ((er.details || [])[0] || {}).reason || '';
+    const head = 'خطأ ' + status + ' من جوجل — ';
     if (status === 400 && (/API key not valid/i.test(text) || reason === 'API_KEY_INVALID'))
-      return err('key', 'المفتاح مش صحيح. راجع المفتاح من AI Studio والصقه تاني.');
+      return err('key', head + 'المفتاح مش صحيح. راجع المفتاح من AI Studio والصقه تاني.');
     if (status === 401 || status === 403)
-      return err('key', 'المفتاح مرفوض (' + (er.status || status) + '). اتأكد إنه مفتاح Gemini API وشغال.');
+      return err('key', head + 'المفتاح مرفوض (' + (er.status || 'PERMISSION_DENIED') + '). اتأكد إنه مفتاح Gemini API وشغال ومفيهوش قيود على الدومين.');
     if (status === 429)
-      return err('quota', 'وصلت لحد الاستخدام المجاني دلوقتي. جرّب بعد شوية أو بكرة.');
+      return err('quota', head + 'وصلت لحد الاستخدام المجاني دلوقتي. جرّب بعد شوية أو بكرة.');
     if (status === 413 || /too large|Request payload size/i.test(text))
-      return err('large', 'التسجيل كبير على الرفع المباشر. قسّمه لجزئين وفرّغ كل جزء.');
+      return err('large', head + 'التسجيل كبير على الرفع المباشر. قسّمه لجزئين وفرّغ كل جزء.');
+    if (status === 404)
+      return err('other', head + 'المسار أو الموديل مش موجود (' + (text || '404') + ').');
     if (status >= 500)
-      return err('server', 'سيرفر جوجل مش متاح دلوقتي. جرّب تاني بعد لحظات.');
-    return err('other', 'التفريغ وقف (' + status + '): ' + (text || 'سبب غير معروف'));
+      return err('server', head + 'سيرفر جوجل مش متاح دلوقتي أو رجّع خطأ داخلي. جرّب تاني بعد لحظات.');
+    return err('other', head + (text || 'سبب غير معروف'));
   }
 
   /* ١) رفع التسجيل عبر Files API ونجيب الـ uri */
