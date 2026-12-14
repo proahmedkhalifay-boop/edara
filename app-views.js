@@ -499,6 +499,78 @@
     return out;
   }
 
+  /* ---------------- شرح الدكتور (نسخة مكتوبة من المحاضرة) — خلف فلاج ---------------- */
+  window.EdaraDoctorFlag = function () {
+    try {
+      if (/(^|[?&])flags?=[^&]*(doctor|dr\b)/.test(location.search)) return true;
+      if (localStorage.getItem('edara_flag_doctor') === '1') return true;
+    } catch (e) { }
+    return false;
+  };
+  /* النص بيتقسم أقسام: أي سطر قصير بينتهي بنقطتين، أو سطر بيبدأ بـ ## ، يبقى عنوان */
+  function transcriptSections(txt) {
+    const blocks = String(txt || '').split(/\n{2,}/).map(x => x.trim()).filter(Boolean);
+    const out = [];
+    let cur = { h: '', ps: [] };
+    blocks.forEach(b => {
+      const flat = b.replace(/\s+/g, ' ').trim();
+      const md = /^##\s+/.test(flat);
+      const isHead = md || (flat.length <= 70 && /:$/.test(flat) && !/[.؟!]/.test(flat));
+      if (isHead) {
+        if (cur.h || cur.ps.length) out.push(cur);
+        cur = { h: flat.replace(/^##\s+/, '').replace(/:$/, ''), ps: [] };
+      } else {
+        cur.ps.push(flat);
+      }
+    });
+    if (cur.h || cur.ps.length) out.push(cur);
+    return out.filter(x => x.h || x.ps.length);
+  }
+  function transcriptStats(txt) {
+    const words = String(txt || '').trim().split(/\s+/).filter(Boolean).length;
+    return { words, minutes: Math.max(1, Math.round(words / 170)) };
+  }
+  V.doctorTab = async function (ch) {
+    let rec = null;
+    try { rec = await DB.chapterLecture(ch.id); } catch (e) { rec = null; }
+    const mock = false;
+    const wrap = inner => '<div class="drwrap">' + inner + '</div>';
+    if (!rec || !String(rec.text || '').trim()) {
+      return '<div class="card"><div class="empty" style="padding:30px 8px"><div class="em">' + I.layers + '</div>' +
+        'شرح الدكتور لسه بيترفع<br><span class="small muted">النص المكتوب لمحاضرة الفصل هيظهر هنا أول ما الدكتور يرفعه.</span></div></div>';
+    }
+    const txt = rec.text;
+    const secs = transcriptSections(txt);
+    const st = transcriptStats(txt);
+    const head = '<div class="card drhead">' +
+      '<div class="row between" style="align-items:flex-start;gap:10px"><div>' +
+      '<div class="small muted">نسخة مكتوبة من تسجيل المحاضرة</div>' +
+      '<h3 style="margin:4px 0 0">شرح الدكتور</h3></div>' +
+      (mock ? '<span class="chip amber">نموذج عرض</span>' : '<span class="chip green">متاح</span>') + '</div>' +
+      '<div class="row small muted drmeta"><span class="chip gray">' + ar(st.words) + ' كلمة</span>' +
+      '<span class="chip gray">~' + ar(st.minutes) + ' دقيقة قراءة</span>' +
+      '<span class="chip gray">' + ar(secs.filter(x => x.h).length) + ' أقسام</span></div>' +
+      '<div class="small muted" style="margin-top:10px;line-height:1.9">النص ده نفس كلام المحاضرة، مكتوب زي ما اتقال. تقدر تقراه كله أو تروح للقسم اللي محتاجه.</div>' +
+      '</div>';
+    const toc = secs.some(x => x.h) ? '<div class="card tight drtoc"><b class="small">أقسام المحاضرة</b><div class="drchips">' +
+      secs.filter(x => x.h).map((x, i) => '<button class="chip drjump" data-sec="' + i + '">' + ar(i + 1) + '. ' + esc(x.h) + '</button>').join('') +
+      '</div></div>' : '';
+    let n = 0;
+    const body = secs.map(x => {
+      const idx = x.h ? n++ : -1;
+      return '<section class="drsec"' + (idx >= 0 ? ' id="drsec-' + idx + '"' : '') + '>' +
+        (x.h ? '<h3 class="drh"><span class="drn">' + ar(idx + 1) + '</span>' + esc(x.h) + '</h3>' : '') +
+        x.ps.map(t => '<p>' + bold(t) + '</p>').join('') + '</section>';
+    }).join('');
+    return wrap(head + toc + '<div class="card drbody">' + body + '</div>');
+  };
+  V.bindDoctor = function () {
+    document.querySelectorAll('.drjump').forEach(b => b.addEventListener('click', () => {
+      const el = document.getElementById('drsec-' + b.dataset.sec);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+  };
+
   V.chapter = async function (id, tab) {
     let rc = await DB.resolveChapter(id).catch(() => null);
     let sid = rc ? rc.subjectId : id.replace(/-\d+$/, '');
@@ -572,6 +644,8 @@
       const flagged = qs.filter(q => S.flags.has(q.id));
       if (flagged.length) body += '<div class="card" style="margin-top:12px"><h3 style="margin-bottom:8px">أسئلة علّمتها للرجوع</h3>' +
         flagged.map(q => '<div class="lrow" style="padding:10px 0"><span class="ic" style="width:30px;height:30px;border-radius:9px">' + I.flag + '</span><div class="tx"><div class="a" style="font-size:13px;font-weight:600">' + esc(q.prompt).slice(0, 90) + '</div></div></div>').join('') + '</div>';
+    } else if (tab === 'doctor') {
+      body = await V.doctorTab(ch);
     } else {
       body = V.notesCard(id, note);
     }
@@ -583,6 +657,7 @@
       '<div class="tabs"><button data-tab="explain" class="' + (tab === 'explain' ? 'on' : '') + '">الشرح</button>' +
       '<button data-tab="points" class="' + (tab === 'points' ? 'on' : '') + '">أهم النقاط</button>' +
       '<button data-tab="questions" class="' + (tab === 'questions' ? 'on' : '') + '">أسئلة الفصل</button>' +
+      ((window.EdaraDoctorFlag && window.EdaraDoctorFlag()) ? '<button data-tab="doctor" class="' + (tab === 'doctor' ? 'on' : '') + '">شرح الدكتور</button>' : '') +
       '<button data-tab="notes" class="' + (tab === 'notes' ? 'on' : '') + '">ملاحظاتي</button></div>' +
       '<div style="margin-top:14px">' + body + '</div>' +
       '<div class="card tight" style="margin-top:12px"><div class="row between"><b style="font-size:13.5px">تقدمك في الفصل ده</b><b style="color:#4f46e5">' + pct(p) + '</b></div>' +
@@ -1594,7 +1669,11 @@
       if (a === 'subject' && b) { html = await V.subject(b); render(html); return; }
       if (a === 'plan' && b) { html = await V.plan(b); render(html); V.bindPlan(b); return; }
       if (a === 'rate' && b) { html = await V.rate(b); render(html); V.bindRate(b); return; }
-      if (a === 'chapter' && b) { html = await V.chapter(b, c); render(html); bindChapter(b, c); return; }
+      if (a === 'chapter' && b) {
+        html = await V.chapter(b, c); render(html); bindChapter(b, c); V.bindDoctor();
+        try { const on = document.querySelector('.tabs button.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { }
+        return;
+      }
       if (a === 'quiz' && b) {
         if (S.quiz && (S.quiz.kind !== 'chapter' || S.quiz.chapterId !== b)) S.quiz = null;
         if (!S.quiz) { await V.startQuiz('chapter', b); if (!S.quiz) return; }

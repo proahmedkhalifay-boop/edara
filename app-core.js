@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'pilot5',
-  buildTime: '14/12 11:20',
+  build: 'pilot6',
+  buildTime: '14/12 17:35',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
@@ -430,6 +430,62 @@ window.EdaraLevels = (function () {
         CC.chapters[subjectId] = merged; cSet('ch:' + subjectId, merged);
         return merged;
       } catch (e) { return list; }
+    },
+    /* شرح الدكتور: محاضرة الفصل من جدول lectures، بتتخزن للأوفلاين */
+    async chapterLecture(chapterId) {
+      if (!chapterId) return null;
+      const key = 'lec:' + chapterId;
+      const cached = cGet(key);
+      if (!cloud || offlineNow()) return cached || null;
+      try {
+        const { data, error } = await sb.from('lectures')
+          .select('id,title,body,updated_at')
+          .eq('chapter_id', chapterId)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        if (error) return cached || null;
+        const row = (data && data[0]) || null;
+        if (!row) return null;
+        const v = { id: row.id, title: row.title, text: row.body, at: row.updated_at };
+        cSet(key, v);
+        return v;
+      } catch (e) { return cached || null; }
+    },
+    async lectures() {
+      if (!cloud) return [];
+      const { data, error } = await sb.from('lectures')
+        .select('id,chapter_id,subject_id,title,body,created_at,updated_at')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    },
+    async saveLecture(l) {
+      if (!cloud) throw new Error('الحفظ بيشتغل بعد ربط قاعدة البيانات');
+      const payload = {
+        chapter_id: l.chapter_id,
+        subject_id: l.subject_id || null,
+        title: (l.title || 'محاضرة').slice(0, 160),
+        body: l.text,
+        published: true,
+        updated_at: new Date().toISOString()
+      };
+      let id = l.id;
+      if (id) {
+        const { error } = await sb.from('lectures').update(payload).eq('id', id);
+        if (error) throw error;
+      } else {
+        const { data, error } = await sb.from('lectures').insert(payload).select('id').single();
+        if (error) throw error;
+        id = data && data.id;
+      }
+      cSet('lec:' + l.chapter_id, { id, title: payload.title, text: payload.body, at: payload.updated_at });
+      return id;
+    },
+    async deleteLecture(id, chapterId) {
+      if (!cloud) throw new Error('الحذف بيشتغل بعد ربط قاعدة البيانات');
+      const { error } = await sb.from('lectures').delete().eq('id', id);
+      if (error) throw error;
+      try { if (chapterId) localStorage.removeItem(CACHE_TAG + 'lec:' + chapterId); } catch (e) { }
     },
     async warmBodies() {
       if (!cloud) return { ok: false };
