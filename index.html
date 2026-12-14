@@ -350,6 +350,8 @@ html.lite *,html.lite *::before,html.lite *::after{transition-duration:0s!import
   .nav a.on .nvi{padding:3px 10px;margin-top:0}
 
   /* الرئيسية: المواد في شبكة */
+  /* شاشة «من فين أبدأ؟»: نسيب مساحة لرف التنقّل على اليمين عشان ما يغطّيش العمود الأخير */
+  [data-route="where"] .pad{padding-right:126px}
   [data-route="home"] .pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
   [data-route="home"] .pad > *:not(.subject){grid-column:1/-1}
   [data-route="home"] .subject{height:100%}
