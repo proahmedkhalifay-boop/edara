@@ -108,11 +108,15 @@
     return out.join('\n').trim();
   }
 
-  /* النداء الفعلي: XHR عشان نقدر نورّي نسبة الرفع الحقيقية */
-  function callApi(body, key, onUpload) {
+  /* النداء الفعلي: XHR عشان نقدر نورّي نسبة الرفع الحقيقية، وبمهلة محددة عشان مفيش تعليق */
+  const TIMEOUT_MS = 90000;
+  function callApi(body, key, onUpload, timeoutMs) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
+      const limit = timeoutMs || TIMEOUT_MS;
+      const started = Date.now();
       xhr.open('POST', API, true);
+      xhr.timeout = limit;
       xhr.setRequestHeader('Content-Type', 'application/json');
       xhr.setRequestHeader('x-goog-api-key', key);
       if (onUpload) xhr.upload.onprogress = e => { if (e.lengthComputable && e.total) onUpload(Math.round(e.loaded / e.total * 100)); };
@@ -120,10 +124,20 @@
         let payload = null;
         try { payload = JSON.parse(xhr.responseText); } catch (e) { payload = null; }
         if (xhr.status >= 200 && xhr.status < 300) return resolve(payload);
+        /* تشخيص: الحالة والرد كاملين في الكونسول */
+        try { console.error('[transcribe] HTTP ' + xhr.status + ' after ' + (Date.now() - started) + 'ms', xhr.responseText.slice(0, 4000)); } catch (e) { }
         reject(mapError(xhr.status, payload));
       };
-      xhr.onerror = () => reject(err('network', 'مفيش اتصال بجوجل. التسجيل لسه متخزن عندك — جرّب تاني.'));
-      xhr.ontimeout = () => reject(err('network', 'الاتصال وقف قبل ما يخلص. جرّب تاني.'));
+      xhr.onerror = () => {
+        try { console.error('[transcribe] network error after ' + (Date.now() - started) + 'ms', xhr.status, xhr.responseText); } catch (e) { }
+        reject(err('network', 'مفيش اتصال بجوجل. التسجيل لسه متخزن عندك — جرّب تاني.'));
+      };
+      xhr.ontimeout = () => {
+        try { xhr.abort(); } catch (e) { }
+        try { console.warn('[transcribe] timeout after ' + (Date.now() - started) + 'ms (limit ' + limit + 'ms)'); } catch (e) { }
+        reject(err('timeout', 'خد وقت أكبر من المتوقع، جرّب تاني.'));
+      };
+      xhr.onabort = () => reject(err('timeout', 'خد وقت أكبر من المتوقع، جرّب تاني.'));
       try { xhr.send(JSON.stringify(body)); } catch (e) { reject(err('network', 'مش قادر أبعت الطلب. جرّب تاني.')); }
     });
   }
@@ -154,7 +168,7 @@
     if (mp3.length > INLINE_MAX) throw err('large', 'التسجيل أطول من اللي بيتبعت في طلب واحد (حوالي ٥٥ دقيقة). قسّمه لجزئين.');
     if (opts.onCompressed) opts.onCompressed({ bytes: mp3.length, seconds: z.seconds });
     if (opts.onStage) opts.onStage('بيرفع التسجيل…');
-    const payload = await callApi(buildBody(toBase64(mp3), opts.vocab), key, opts.onUpload);
+    const payload = await callApi(buildBody(toBase64(mp3), opts.vocab), key, opts.onUpload, opts.timeoutMs);
     const text = extractText(payload);
     if (!text) throw err('empty', 'جوجل رجّع رد فاضي — يمكن التسجيل مافيهوش كلام واضح. جرّب تاني.');
     return { text, bytes: mp3.length, seconds: z.seconds, ms: Date.now() - t0 };
@@ -162,6 +176,6 @@
 
   window.EdaraTranscribe = {
     getKey, setKey, maskKey, compress, transcribe, vocabulary, buildBody, extractText, mapError,
-    MODEL, SR, KBPS, INLINE_MAX
+    MODEL, SR, KBPS, INLINE_MAX, TIMEOUT_MS
   };
 })();
