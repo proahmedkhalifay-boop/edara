@@ -1,6 +1,6 @@
-/* pilot7: lectures (شرح الدكتور) — titles + multiple lectures per chapter */
-const CACHE='edara-pilot7';
-const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "app-core.js?h=670a7975", "app-views.js?h=41ca50d5", "app-admin.js?h=58d662a6"];
+/* pilot8: lectures ordered oldest first */
+const CACHE='edara-pilot8';
+const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "app-core.js?h=3bdac9f5", "app-views.js?h=41ca50d5", "app-admin.js?h=58d662a6"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{

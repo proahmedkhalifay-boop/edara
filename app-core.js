@@ -8,7 +8,7 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'pilot7',
+  build: 'pilot8',
   buildTime: '14/12 17:35',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
@@ -441,7 +441,7 @@ window.EdaraLevels = (function () {
         const { data, error } = await sb.from('lectures')
           .select('id,title,body,updated_at')
           .eq('chapter_id', chapterId)
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: true });
         if (error) return cached || [];
         const v = (data || []).filter(r => String(r.body || '').trim())
           .map(r => ({ id: r.id, title: r.title, text: r.body, at: r.updated_at }));
