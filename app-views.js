@@ -319,7 +319,15 @@
   (function () {
     const U = window.EdaraUI, { S, I, ar, pct, esc } = U;
     const { DB } = window.Edara;
-    const flag = () => { try { return /(^|[?&])flags?=[^&]*start/.test(location.search) || localStorage.getItem('edara_flag_start') === '1'; } catch (e) { return false; } };
+    /* الشاشة بقت مفتوحة للطلبة كلهم بعد ما اتعتمدت. لو احتجنا نقفلها مؤقتًا:
+       ?flags=off في اللينك، أو localStorage edara_flag_start = '0' */
+    const flag = () => {
+      try {
+        if (/(^|[?&])flags?=[^&]*off/.test(location.search)) return false;
+        if (localStorage.getItem('edara_flag_start') === '0') return false;
+        return true;
+      } catch (e) { return true; }
+    };
     window.EdaraStartFlag = flag;
 
     const fmtWords = w => w >= 10000 ? '~' + ar(Math.round(w / 1000)) + ' ألف كلمة' : w >= 1000 ? '~' + ar(Math.round(w / 100) / 10) + ' ألف كلمة' : '~' + ar(w) + ' كلمة';
