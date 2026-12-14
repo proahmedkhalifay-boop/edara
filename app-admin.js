@@ -575,6 +575,26 @@
     }));
   };
 
+  /* خانة مفتاح التفريغ: متخزن في المتصفح بس، ومعروض مقنّع */
+  function keyBoxHtml() {
+    const T = window.EdaraTranscribe;
+    const k = T ? T.getKey() : '';
+    if (k) {
+      return '<div class="row between" style="align-items:center;gap:10px;flex-wrap:wrap">' +
+        '<div><div class="small muted">مفتاح التفريغ</div>' +
+        '<div class="row" style="gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap"><span class="chip green" id="trKeyMask">' + esc(T.maskKey(k)) + '</span>' +
+        '<span class="small muted">متخزن في المتصفح ده بس</span></div></div>' +
+        '<div class="row" style="gap:6px"><button type="button" class="btn btn-outline btn-sm" id="trKeyChange">تغيير</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" id="trKeyClear">مسح</button></div></div>';
+    }
+    return '<div><div class="small muted">مفتاح التفريغ</div>' +
+      '<div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center">' +
+      '<input type="password" id="trKey" placeholder="الصق مفتاح Google AI Studio" style="flex:1;min-width:170px">' +
+      '<button type="button" class="btn btn-primary btn-sm" id="trKeySave" style="width:auto;padding:10px 16px">حفظ المفتاح</button></div>' +
+      '<div class="small muted" style="margin-top:6px;line-height:1.8">المفتاح بيتخزن في المتصفح ده بس، ومبيتبعتش لأي مكان غير جوجل. ' +
+      '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">هات مفتاح مجاني من AI Studio</a></div></div>';
+  }
+
   A.lectureEdit = async function (id) {
     if (!on()) { location.hash = '#/owner/dashboard'; return ''; }
     const subs = await DB.subjects();
@@ -587,7 +607,11 @@
     const voice = editing
       ? '<div class="vbox" style="text-align:right"><div class="row between"><div class="small muted">التسجيل المرتبط بالمحاضرة</div><span class="chip gray">محفوظة</span></div>' +
         '<div class="vfile">' + I.file + ' تسجيل المحاضرة — ' + esc(editing.title || '') + '</div>' +
-        '<div class="small muted" style="margin-top:8px">تقدر تستبدل التسجيل وتفرّغه من الأول لو حبيت.</div></div>'
+        '<div class="small muted" style="margin-top:8px">تقدر تختار ملف تاني وتفرّغه من الأول لو حبيت.</div>' +
+        '<div class="row" style="gap:8px;justify-content:flex-start;margin-top:10px;flex-wrap:wrap">' +
+        '<label class="btn btn-outline btn-sm" style="width:auto;padding:9px 16px;cursor:pointer">' + I.file + ' اختار ملف تاني' +
+        '<input type="file" id="voiceFile" accept="audio/*" style="display:none"></label></div>' +
+        '<div id="voiceName"></div></div>'
       : '<div class="vbox"><div class="ic">' + MIC + '</div>' +
         '<div style="font-weight:800;font-size:14px">حط تسجيل المحاضرة</div>' +
         '<div class="small muted" style="margin-top:4px">ملف صوتي من الجهاز، أو سجّل من التطبيق (لسه مش شغال).</div>' +
@@ -604,10 +628,13 @@
       '<div class="card"><div class="field"><label>المادة</label><select name="subject" id="lectSub">' + subOpts + '</select></div>' +
       '<div class="field" style="margin-top:12px"><label>الفصل اللي النص هيظهر جواه</label><select name="chapter" id="lectChap"><option value="">اختار المادة الأول</option></select></div></div>' +
       '<div class="step-h"><span class="step-n">٣</span> النص</div>' +
-      '<div class="card"><div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-start">' +
+      '<div class="card">' +
+      '<div class="keybox" id="trKeyBox">' + keyBoxHtml() + '</div>' +
+      '<div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px">' +
       '<button type="button" class="btn btn-primary btn-sm" id="trBtn" style="width:auto;padding:10px 18px">' + MIC + ' فرّغ التسجيل</button>' +
-      '<span class="chip amber" id="trState">التفريغ التلقائي لسه مش متوصل — الصق النص بنفسك</span></div>' +
-      '<div class="small muted" style="margin-top:8px;line-height:1.9">محرك التفريغ لسه ما اتختارش، فالزر ده بيحط نص نموذج عشان تشوف الشكل بس. الطريق الشغال دلوقتي: الصق النص اللي جاهز عندك في الخانة تحت وعدّل فيه.</div>' +
+      '<span class="chip amber" id="trState">حط ملف صوتي ومفتاح التفريغ</span>' +
+      '<span class="small muted" id="trTimer"></span><span class="small muted" id="trMeta"></span></div>' +
+      '<div class="small muted" style="margin-top:8px;line-height:1.9">الزر بيضغط التسجيل على جهازك (١٦ كيلو مونو) وبيبعته لمحرك التفريغ، والنص بيرجع في الخانة تحت تعدّله قبل ما تنشر. ولو حبيت تلزق النص بنفسك زي الأول، ده لسه شغال.</div>' +
       '<div class="field" style="margin-top:12px"><label>نص المحاضرة</label><textarea id="trText" style="min-height:240px;line-height:2" placeholder="الصق نص المحاضرة هنا، أو اكتبه بنفسك. سطر قصير بينتهي بنقطتين (:) بيتحول لعنوان قسم، والسطر الفاضي بيفصل بين الفقرات">' + esc(editing ? editing.body : '') + '</textarea></div>' +
       '<div class="field" style="margin-top:10px"><label>عنوان المحاضرة</label><input name="title" id="lectTitle" placeholder="محاضرة ١ — يعني إيه إدارة تعليمية" value="' + esc(editing ? editing.title : '') + '"></div></div>' +
       '<div class="row" style="gap:10px;margin-top:14px"><button class="btn btn-primary" type="submit" style="flex:1">' + (editing ? 'حفظ التعديلات' : 'أضف للفصل') + '</button>' +
@@ -644,16 +671,79 @@
       const box = document.getElementById('voiceName');
       if (box) box.innerHTML = n ? '<div class="vfile">' + I.check + ' ' + esc(n) + '</div>' : '';
     });
+    const rebindKey = () => {
+      const box = document.getElementById('trKeyBox');
+      if (!box || !window.EdaraTranscribe) return;
+      const T = window.EdaraTranscribe;
+      const save = document.getElementById('trKeySave');
+      if (save) save.addEventListener('click', () => {
+        const inp = document.getElementById('trKey');
+        const v = ((inp && inp.value) || '').trim();
+        if (!v) return U.toast('الصق المفتاح الأول');
+        T.setKey(v);
+        box.innerHTML = keyBoxHtml(); rebindKey();
+        U.toast('اتحفظ المفتاح في المتصفح ده');
+      });
+      const chg = document.getElementById('trKeyChange');
+      if (chg) chg.addEventListener('click', () => {
+        T.setKey(''); box.innerHTML = keyBoxHtml(); rebindKey();
+        const inp = document.getElementById('trKey'); if (inp) inp.focus();
+      });
+      const clr = document.getElementById('trKeyClear');
+      if (clr) clr.addEventListener('click', () => {
+        T.setKey(''); box.innerHTML = keyBoxHtml(); rebindKey();
+        U.toast('اتمسح المفتاح من المتصفح');
+      });
+    };
+    rebindKey();
     const tr = document.getElementById('trBtn');
     const st = document.getElementById('trState');
-    if (tr) tr.addEventListener('click', () => {
-      const t = document.getElementById('trText');
-      if (t && t.value.trim()) { U.toast('الخانة فيها نص بالفعل'); return; }
-      tr.disabled = true; st.className = 'chip amber'; st.textContent = 'بيتفّرغ… (نموذج)';
-      setTimeout(() => {
-        if (t) t.value = mockText();
-        tr.disabled = false; st.className = 'chip amber'; st.textContent = 'نموذج تجريبي — مش تفريغ حقيقي';
-      }, 1200);
+    if (tr) tr.addEventListener('click', async () => {
+      const T = window.EdaraTranscribe;
+      const tm = document.getElementById('trTimer');
+      const mt = document.getElementById('trMeta');
+      const ta = document.getElementById('trText');
+      const setState = (cls, txt) => { st.className = 'chip ' + cls; st.textContent = txt; };
+      if (!T) { setState('red', 'محرك التفريغ مش محمّل'); return; }
+      const vf2 = document.getElementById('voiceFile');
+      const file = vf2 && vf2.files && vf2.files[0];
+      if (!file) { setState('red', 'اختار ملف صوتي في الخطوة ١ الأول'); return; }
+      if (!T.getKey()) {
+        setState('red', 'محتاج مفتاح التفريغ — الصقه فوق');
+        const i = document.getElementById('trKey'); if (i) i.focus();
+        return;
+      }
+      if (ta && ta.value.trim() && !confirm('فيه نص في الخانة. أستبدله بالنص اللي هيرجع من التفريغ؟')) return;
+      tr.disabled = true;
+      if (mt) mt.textContent = '';
+      const t0 = Date.now();
+      const tick = () => { if (tm) tm.textContent = '⏱ ' + Math.floor((Date.now() - t0) / 1000) + ' ث'; };
+      tick();
+      const timer = setInterval(tick, 1000);
+      try {
+        setState('amber', 'بيفرّغ…');
+        const chs = sub.value ? await DB.chapters(sub.value).catch(() => []) : [];
+        const sName = sub.selectedOptions && sub.selectedOptions[0] ? sub.selectedOptions[0].textContent : '';
+        const sNames = [].map.call(sub.options, o => (o.value ? o.textContent : ''));
+        const out = await T.transcribe(file, {
+          vocab: T.vocabulary(sName, chs, sNames),
+          onStage: txt => setState('amber', txt),
+          onUpload: p => setState('amber', 'بيرفع ' + p + '٪'),
+          onCompressed: z => {
+            if (mt) mt.textContent = '· ' + (Math.round(z.bytes / 104857.6) / 10) + ' ميجا لـ ' + Math.round(z.seconds) + ' ث';
+          }
+        });
+        if (ta) ta.value = out.text;
+        const w = out.text.split(/\s+/).filter(Boolean).length;
+        setState('green', 'خلص التفريغ — ' + w + ' كلمة، راجع النص وعدّله قبل النشر');
+      } catch (e) {
+        setState('red', (e && e.message) || 'مش عارف أفرّغ');
+        if (e && e.kind === 'key') { const i = document.getElementById('trKey'); if (i) i.focus(); }
+      } finally {
+        clearInterval(timer);
+        if (tm) tm.textContent = '';
+        tr.disabled = false;
+      }
     });
     f.addEventListener('submit', async e => {
       e.preventDefault();
