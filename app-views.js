@@ -252,6 +252,21 @@
       const st = U.subjectStats(s.id, chs, best);
       per[s.id] = st.pct; doneAll += st.done; totalAll += st.total;
     }
+    /* متوسط الدرجة لكل مادة + أضعف مادة (اللي عندها محاولات) */
+    const sc = {};
+    S.attempts.forEach(a => {
+      const b = a.breakdown || {}; const o = (b.mcq ? b.mcq.p : 0) + (b.tf ? b.tf.p : 0);
+      if (!o) return;
+      const p = Math.round((a.score / o) * 100);
+      const cur = sc[a.subject_id] || (sc[a.subject_id] = { sum: 0, n: 0 });
+      cur.sum += p; cur.n++;
+    });
+    let weakest = null;
+    S.subjects.forEach(s => {
+      const c = sc[s.id]; if (!c || !c.n) return;
+      const avgS = Math.round(c.sum / c.n);
+      if (!weakest || avgS < weakest.avg) weakest = { s, avg: avgS, n: c.n };
+    });
     const dp = U.diplomaPct(per);
     const name = (S.profile && S.profile.name) || 'طالب';
     const first = name.split(' ')[0];
@@ -648,6 +663,7 @@
     const p = sc.p;
     const pending = sc.graded ? 0 : sc.essayP;
     const passed = p >= 60;
+    const wrongN = (a.answers || []).filter(x => x && x.ok === false).length;
     const prev = S.attempts.filter(x => x.id !== a.id && x.chapter_id === a.chapter_id && new Date(x.created_at) < new Date(a.created_at))[0];
     const prevP = prev ? U.attemptScore(prev).p : 0;
     const rows = [['mcq', 'اختيار من متعدد'], ['tf', 'صح أو خطأ'], ['essay', 'أسئلة مقالية']].filter(k => bd[k[0]]).map(([k, t]) => {
@@ -681,7 +697,10 @@
         '<div class="small muted" style="margin:10px 0 4px">المحاولة الحالية — ' + pct(p) + '</div><div class="bar"><i style="width:' + p + '%"></i></div></div>' : '') +
       '</div>' +
       '<div class="actionbar"><a class="btn btn-primary" href="' + (a.chapter_id ? '#/quiz/' + a.chapter_id : '#/exam/' + a.subject_id) + '">أعد الاختبار</a>' +
-      '<a class="btn btn-outline" href="#/review/' + a.id + '">راجع إجاباتك</a></div>' +
+      (wrongN
+        ? '<a class="btn btn-outline" href="#/review/' + a.id + '/wrong">راجع أخطائي (' + ar(wrongN) + ')</a>'
+        : '<a class="btn btn-outline" href="#/review/' + a.id + '">راجع إجاباتك</a>') + '</div>' +
+      (wrongN ? '<div class="pad" style="padding-top:0"><a class="btn btn-ghost" href="#/review/' + a.id + '">راجع كل الإجابات</a></div>' : '') +
       (bd.essay && (bd.essay.n || 0) > 0 ? '<div class="pad" style="padding-top:0"><a class="btn btn-ghost" href="#/rate/' + a.id + '">قيّم إجابتك المقالية</a></div>' : '') +
       '</div>';
   };
@@ -834,11 +853,30 @@
     const best = U.bestAttemptByChapter();
     const per = {}; let doneAll = 0, totalAll = 0, sum = 0, n = 0;
     const rows = [];
+    /* متوسط الدرجة لكل مادة + أضعف مادة (اللي عندها محاولات) */
+    const sc = {};
+    S.attempts.forEach(a => {
+      const b = a.breakdown || {}; const o = (b.mcq ? b.mcq.p : 0) + (b.tf ? b.tf.p : 0);
+      if (!o) return;
+      const p = Math.round((a.score / o) * 100);
+      const cur = sc[a.subject_id] || (sc[a.subject_id] = { sum: 0, n: 0 });
+      cur.sum += p; cur.n++;
+    });
+    let weakest = null;
+    S.subjects.forEach(s => {
+      const c = sc[s.id]; if (!c || !c.n) return;
+      const avgS = Math.round(c.sum / c.n);
+      if (!weakest || avgS < weakest.avg) weakest = { s, avg: avgS, n: c.n };
+    });
     for (const s of S.subjects) {
       const chs = await DB.chapters(s.id);
       const st = U.subjectStats(s.id, chs, best);
       per[s.id] = st.pct; doneAll += st.done; totalAll += st.total; sum += st.pct; n++;
-      rows.push('<div style="margin-bottom:14px"><div class="row between small" style="margin-bottom:6px"><span style="font-weight:700">' + esc(s.name) + '</span><b style="color:#4f46e5">' + pct(st.pct) + '</b></div><div class="bar"><i style="width:' + st.pct + '%"></i></div></div>');
+      const cs = sc[s.id];
+      const avgS = cs && cs.n ? Math.round(cs.sum / cs.n) : null;
+      rows.push('<div style="margin-bottom:14px"><div class="row between small" style="margin-bottom:6px"><span style="font-weight:700">' + esc(s.name) + '</span>' +
+        '<span class="row" style="gap:8px">' + (avgS === null ? '<span class="chip gray">لسه مفيش امتحان</span>' : '<span class="chip ' + (avgS >= 60 ? 'green' : 'amber') + '">متوسطك ' + pct(avgS) + '</span>') +
+        '<b style="color:#4f46e5">' + pct(st.pct) + '</b></span></div><div class="bar"><i style="width:' + st.pct + '%"></i></div></div>');
     }
     const dp = U.diplomaPct(per);
     const solved = S.attempts.reduce((a, x) => a + (x.answers ? x.answers.length : 0), 0);
@@ -866,6 +904,10 @@
       '<div class="tile"><div class="n">' + ar(solved) + '</div><div class="l">سؤال محلول</div></div>' +
       '<div class="tile"><div class="n">' + ar(S.subjects.length) + '</div><div class="l">مواد مسجلة</div></div>' +
       '<div class="tile"><div class="n">' + pct(avg) + '</div><div class="l">متوسط الدرجات</div></div></div>' +
+      (weakest ? '<div class="card rise" style="margin-top:14px;text-align:right"><div class="row between"><b>أضعف مادة عندك</b><span class="chip amber">' + pct(weakest.avg) + '</span></div>' +
+        '<div class="small muted" style="margin:8px 0 12px">' + esc(weakest.s.name) + ' — متوسط ' + pct(weakest.avg) + ' في ' + ar(weakest.n) + ' محاولة. ابدأ بفصولها وذاكر أهم النقاط.</div>' +
+        '<a class="btn btn-primary btn-sm" href="#/subject/' + weakest.s.id + '">افتح المادة</a></div>'
+        : '<div class="card" style="margin-top:14px;text-align:right"><div class="small muted">لسه مفيش امتحانات كفاية عشان نحدد أضعف مادة. خلّص أول امتحان.</div></div>') +
       '<div class="section-title"><h2>التقدم في كل مادة</h2></div><div class="card">' + rows.join('') + '</div>' +
       '<div class="section-title"><h2>آخر نشاط</h2></div>' +
       (recent ? '<div class="rows">' + recent + '</div>' : '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.layers + '</div>لسه مفيش نشاط، ابدأ أول فصل.</div></div>') +
@@ -894,14 +936,25 @@
       '<a class="btn btn-primary btn-sm" href="#/retry">افتح</a></div></div>' +
       '<div class="section-title"><h2>امتحان كامل لكل مادة</h2></div>';
     for (const [i, s] of S.subjects.entries()) {
+      const off = (typeof navigator !== 'undefined' && navigator.onLine === false);
       const qs = await DB.subjectQuestions(s.id);
-      const mx = (window.EdaraLevels ? window.EdaraLevels.pickMix(qs, s.exam_mix) : null) || { easy: 0, medium: 0, hard: 0 };
-      const mxTotal = mx.easy + mx.medium + mx.hard;
+      let mx = (window.EdaraLevels ? window.EdaraLevels.pickMix(qs, s.exam_mix) : null) || { easy: 0, medium: 0, hard: 0 };
+      let mxTotal = mx.easy + mx.medium + mx.hard;
+      /* بنحفظ أعداد الأسئلة لكل مادة، عشان شاشة الاختبارات أوفلاين تعرض نفس التوزيع مش صفر */
+      try {
+        if (qs.length) {
+          localStorage.setItem('edara_qc_' + s.id, JSON.stringify({ easy: mx.easy, medium: mx.medium, hard: mx.hard }));
+        } else if (off) {
+          const raw = localStorage.getItem('edara_qc_' + s.id);
+          if (raw) { const c = JSON.parse(raw); if (c && typeof c.easy === 'number') { mx = c; mxTotal = c.easy + c.medium + c.hard; } }
+        }
+      } catch (e) { }
       html += '<div class="exam card rise d' + Math.min(6, i + 1) + '" style="margin-bottom:12px"><div class="row between"><div><div style="font-weight:800">' + esc(s.name) + '</div>' +
         '<div class="small muted">' + esc(s.doctor) + '</div></div><span class="chip">' + ar(mxTotal) + ' سؤال</span></div>' +
         '<div class="row small muted" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip green">' + ar(mx.easy) + ' سهل</span><span class="chip blue">' + ar(mx.medium) + ' متوسط</span><span class="chip amber">' + ar(mx.hard) + ' صعب</span></div>' +
         '<div class="row between small muted" style="margin-top:8px"><span>' + I.clock + ' ' + ar(s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) + ' دقيقة</span>' +
-        (qs.length ? '<a class="btn btn-primary btn-sm" href="#/exam/' + s.id + '">ابدأ الامتحان</a>' : '<span class="chip gray">الأسئلة لسه</span>') + '</div></div>';
+        (qs.length ? '<a class="btn btn-primary btn-sm" href="#/exam/' + s.id + '">ابدأ الامتحان</a>'
+          : '<span class="chip gray">' + (off ? 'محتاجة نت أول مرة' : 'الأسئلة لسه') + '</span>') + '</div></div>';
     }
     html += '</div>' + V.nav('#/exams') + '</div>';
     return html;
@@ -1070,12 +1123,18 @@
   };
 
   /* ---------------- مراجعة إجابات محاولة ---------------- */
-  V.review = async function (id) {
+  V.review = async function (id, onlyWrong) {
     const a = S.attempts.find(x => x.id === id) || await DB.attempt(id);
     if (!a) return '<div class="page nonav"><div class="empty">المحاولة مش موجودة</div></div>';
     const qs = a.chapter_id ? await DB.questions(a.chapter_id) : await DB.subjectQuestions(a.subject_id);
     const byId = {}; qs.forEach(q => byId[q.id] = q);
-    const rows = (a.answers || []).map((ans, i) => {
+    const all = (a.answers || []);
+    const wrongN = all.filter(x => x && x.ok === false).length;
+    const chs = a.chapter_id ? [] : await DB.chapters(a.subject_id);
+    const chTitle = {}; (chs || []).forEach(c => chTitle[c.id] = c.title.replace(/^الفصل [^:]+:\s*/, ''));
+    const list = onlyWrong ? all.map((ans, i) => ({ ans, i })).filter(x => x.ans && x.ans.ok === false) : all.map((ans, i) => ({ ans, i }));
+    let lastCh = null;
+    const rows = list.map(({ ans, i }) => {
       const q = byId[ans.q] || { prompt: 'سؤال', type: 'mcq', options: [] };
       const mine = ans.a;
       const ok = ans.ok;
@@ -1083,7 +1142,18 @@
       const correct = q.type === 'mcq' ? ((q.options || [])[q.answer] || '') : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : (q.answer || '');
       const LVr = window.EdaraLevels;
       const lvKey = LVr ? (ans.lv || LVr.of(q)) : 'medium';
-      return '<div class="card" style="margin-bottom:10px"><div class="row between"><span class="chip gray">' + ar(i + 1) + '</span>' +
+      let head = '';
+      if (onlyWrong && !a.chapter_id) {
+        const cid = ans.ch || (q && q.chapter_id) || '';
+        if (cid !== lastCh) {
+          lastCh = cid;
+          const nWrong = list.filter(x => ((x.ans.ch || (byId[x.ans.q] || {}).chapter_id) || '') === cid).length;
+          head = '<div class="section-title" style="margin-top:6px"><h2>' + esc(chTitle[cid] || 'فصل') + '</h2></div>' +
+            '<div class="card" style="margin-bottom:12px;text-align:right"><div class="small muted" style="margin-bottom:10px">' + ar(nWrong) + ' سؤال غلط في الفصل ده</div>' +
+            '<a class="btn btn-primary btn-sm" href="#/quiz/' + cid + '">اختبرني تاني في الفصل ده</a></div>';
+        }
+      }
+      return head + '<div class="card" style="margin-bottom:10px"><div class="row between"><span class="chip gray">' + ar(i + 1) + '</span>' +
         '<span class="row" style="gap:6px">' + (LVr ? '<span class="chip ' + LVr.COLOR[lvKey] + '">' + LVr.AR[lvKey] + '</span>' : '') +
         '<span class="chip ' + (ok === null ? 'gray' : ok ? 'green' : 'amber') + '">' + (ok === null ? 'مقالي' : ok ? 'صح' : 'غلط') + '</span></span></div>' +
         '<div style="font-weight:700;margin:8px 0">' + esc(q.prompt) + '</div>' +
@@ -1091,8 +1161,15 @@
         (ok === false ? '<div class="small" style="color:#0b7a58">الصح: ' + esc(correct) + '</div>' : '') +
         (q.explanation ? '<div class="callout amber" style="margin-top:8px">' + esc(q.explanation) + '</div>' : '') + '</div>';
     }).join('');
-    return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/result/' + id + '">' + I.chev + '</a><b style="font-size:16px">مراجعة إجاباتك</b><span style="width:40px"></span></div>' +
-      '<div class="pad">' + (rows || '<div class="card"><div class="empty">مفيش إجابات محفوظة</div></div>') + '</div></div>';
+    const chapBtn = (onlyWrong && a.chapter_id)
+      ? '<div class="card" style="margin-bottom:12px;text-align:right"><div class="small muted" style="margin-bottom:10px">' + ar(wrongN) + ' سؤال غلط في الفصل ده</div>' +
+        '<a class="btn btn-primary btn-sm" href="#/quiz/' + a.chapter_id + '">اختبرني تاني في الفصل ده</a></div>' : '';
+    const empty = onlyWrong ? '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.check + '</div>مفيش أخطاء في المحاولة دي — كل الإجابات صح.</div></div>'
+      : '<div class="card"><div class="empty">مفيش إجابات محفوظة</div></div>';
+    return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/result/' + id + '">' + I.chev + '</a>' +
+      '<b style="font-size:16px">' + (onlyWrong ? 'مراجعة أخطائك' : 'مراجعة إجاباتك') + '</b><span style="width:40px"></span></div>' +
+      '<div class="pad">' + (onlyWrong && wrongN ? '<div class="small muted" style="margin:0 0 10px">' + ar(wrongN) + ' سؤال غلط من ' + ar(all.length) + '</div>' : '') +
+      chapBtn + (rows || empty) + '</div></div>';
   };
 
   V.share = async function (href, title) {
@@ -1407,12 +1484,13 @@
       if (a === 'progress') { html = await V.progress(); render(html); return; }
       if (a === 'exams') { html = await V.exams(); render(html); return; }
       if (a === 'me') { html = await V.me(); render(html); V.bindMe(); return; }
-      if (a === 'review' && b) { html = await V.review(b); render(html); return; }
+      if (a === 'review' && b) { html = await V.review(b, c === 'wrong'); render(html); return; }
       if (a === 'search') { html = await V.search(b); render(html); V.bindSearch(); return; }
       if (a === 'cards') { html = await V.cards(b, c); render(html); V.bindCards(); return; }
       if (a === 'retry') { html = await V.retry(); render(html); V.bindRetry(); return; }
       location.hash = '#/';
     } catch (e) {
+      try{ console.error('ROUTE_ERR', (e&&(e.stack||e.message))||e); }catch(_){}
       render('<div class="page nonav" style="display:flex;align-items:center;justify-content:center;min-height:80vh"><div style="text-align:center;padding:0 18px;max-width:420px"><h2 style="font-size:19px">حصلت مشكلة في الصفحة دي</h2><div class="small muted" style="margin:8px 0 18px;line-height:1.9">جرّب ترجع للرئيسية وتفتحها تاني.</div><a class="btn btn-primary" href="#/">الرئيسية</a><a class="btn btn-outline" href="#/subjects" style="margin-top:10px">المواد كلها</a></div></div>');
     }
   }

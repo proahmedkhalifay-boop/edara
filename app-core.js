@@ -8,7 +8,7 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-13a',
-  build: 'pilot-3',
+  build: 'pilot4',
   buildTime: '14/12 02:00',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
@@ -1064,18 +1064,26 @@ window.EdaraLevels = (function () {
   const plusDays = n => new Date(Date.now() + n * 86400000).toISOString();
 
   DB.mistakes = async function () {
+    /* آخر نتيجة ناجحة بنحفظها، عشان شاشة الاختبارات تفتح أوفلاين من غير ما تقع */
+    const mk = 'edara_mistakes_v1';
+    const cached = () => { try { return JSON.parse(localStorage.getItem(mk) || '[]'); } catch (e) { return []; } };
     if (cloud) {
-      const st = DB.studentSession ? DB.studentSession() : null;
-      if (st) {
-        const { data, error } = await sb.rpc('student_mistakes', { p_id: st.id, p_token: st.token });
-        if (error) throw error;
-        return data || [];
-      }
-      /* مراجعة الأخطاء بتاعة الحساب الحالي بس */
-      const { data: me } = await sb.auth.getUser();
-      if (!me || !me.user) return [];
-      const { data, error } = await sb.from('mistakes').select('question_id,due_at,streak').eq('user_id', me.user.id);
-      if (error) throw error; return data || [];
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return cached();
+      try {
+        const st = DB.studentSession ? DB.studentSession() : null;
+        let rows = [];
+        if (st) {
+          const { data, error } = await sb.rpc('student_mistakes', { p_id: st.id, p_token: st.token });
+          if (error) throw error; rows = data || [];
+        } else {
+          const { data: me } = await sb.auth.getUser();
+          if (!me || !me.user) return [];
+          const { data, error } = await sb.from('mistakes').select('question_id,due_at,streak').eq('user_id', me.user.id);
+          if (error) throw error; rows = data || [];
+        }
+        try { localStorage.setItem(mk, JSON.stringify(rows)); } catch (e) { }
+        return rows;
+      } catch (e) { return cached(); }
     }
     const d = rd(); return d.mistakes || [];
   };
@@ -1402,3 +1410,20 @@ window.EdaraLevels = (function () {
   window.EdaraUI = { S, I, ICONS, ar, pct, esc, bold, toast, go, donut, num, fmtDate, mmss, chapterPct, subjectStats, diplomaPct, streak, bestAttemptByChapter, attemptScore, copyText, root };
   window.Edara.router = { go, route: null };
 })();
+
+  /* ---------- شريط حالة الشبكة: بيقول بصراحة لما الجهاز يبقى أوفلاين ---------- */
+  (function () {
+    function paint() {
+      var bar = document.getElementById('netBar');
+      if (!bar) return;
+      var off = (typeof navigator !== 'undefined' && navigator.onLine === false);
+      bar.hidden = !off;
+      try { document.documentElement.classList.toggle('is-offline', off); } catch (e) { }
+    }
+    window.addEventListener('online', paint);
+    window.addEventListener('offline', paint);
+    document.addEventListener('DOMContentLoaded', paint);
+    window.addEventListener('load', paint);
+    setTimeout(paint, 800);
+    window.EdaraNetPaint = paint;
+  })();

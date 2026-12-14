@@ -1,14 +1,25 @@
-const CACHE='edara-pilot3';
-const FILES=['./','index.html','manifest.json','supabase.js','seed.b64','app-core.js?h=7099788e','app-views.js?h=8f04402a','app-admin.js?h=140da307'];
+const CACHE='edara-pilot4';
+const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "app-core.js?h=578e6232", "app-views.js?h=34621240", "app-admin.js?h=140da307"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
- const u=new URL(e.request.url);
- if(e.request.method!=='GET'||u.origin!==location.origin)return;
- const nav=e.request.mode==='navigate'||(e.request.headers.get('accept')||'').includes('text/html');
+ const req=e.request;
+ if(req.method!=='GET')return;
+ const u=new URL(req.url);
+ const nav=req.mode==='navigate'||(req.headers.get('accept')||'').includes('text/html');
  if(nav){
-  e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(e.request,c)).catch(()=>{});return r;}).catch(()=>caches.match(e.request).then(h=>h||caches.match('index.html'))));
+  e.respondWith(fetch(req).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{});return r;})
+    .catch(()=>caches.match(req).then(h=>h||caches.match('index.html')).then(h=>h||caches.match('offline.html'))
+      .then(h=>h||new Response('مفيش إنترنت',{status:503,headers:{'Content-Type':'text/html; charset=utf-8'}}))));
   return;
  }
- e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(e.request,c)).catch(()=>{});return r;})));
+ if(u.origin!==location.origin){
+  if(/\/rest\/v1\//.test(u.pathname)){
+   e.respondWith((async()=>{ try{ const r=await fetch(req); const c=r.clone(); caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{}); return r; }
+     catch(err){ const h=await caches.match(req); if(h) return h; throw err; } })());
+  }
+  return;
+ }
+ e.respondWith(caches.match(req).then(hit=>hit||fetch(req).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{});return r;})
+   .catch(()=>caches.match('offline.html'))));
 });
