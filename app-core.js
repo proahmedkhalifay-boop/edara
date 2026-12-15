@@ -7,9 +7,9 @@ window.EDARA_CONFIG = {
   appName: 'إدارة مدرسية',
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
-  contentVersion: '2026-12-15a',
-  build: 'pilot16',
-  buildTime: '15/12 00:25',
+  contentVersion: '2026-12-15b',
+  build: 'pilot17',
+  buildTime: '15/12 12:10',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
@@ -527,15 +527,15 @@ window.EdaraLevels = (function () {
       if (!ids.length) return out;
       if (offlineNow()) { const st = cGet(key); if (st && st.v) return st.v; return this._countsFromCache(ids, out); }
       try {
-        const { data, error } = await sb.from('questions').select('chapter_id,level').in('chapter_id', ids);
+        const { data, error } = await sb.from('questions').select('chapter_id,level,active').in('chapter_id', ids);
         if (error || !data) return this._countsFromCache(ids, out);
-        data.forEach(q => { const l = q.level === 'easy' || q.level === 'hard' ? q.level : 'medium'; out[l]++; out.total++; });
+        data.forEach(q => { if (q.active === false) return; const l = q.level === 'easy' || q.level === 'hard' ? q.level : 'medium'; out[l]++; out.total++; });
         cSet(key, { at: Date.now(), v: out });
         return out;
       } catch (e) { return this._countsFromCache(ids, out); }
     },
     _countsFromCache(ids, out) {
-      ids.forEach(id => { (CC.questions[id] || []).forEach(q => { const l = q.level === 'easy' || q.level === 'hard' ? q.level : 'medium'; out[l]++; out.total++; }); });
+      ids.forEach(id => { (CC.questions[id] || []).forEach(q => { if (q.active === false) return; const l = q.level === 'easy' || q.level === 'hard' ? q.level : 'medium'; out[l]++; out.total++; }); });
       return out;
     },
     /* بنك الأسئلة بيتحمّل في الخلفية وقت ما الجهاز فاضي: الشاشة تفتح بسرعة،
@@ -1304,7 +1304,7 @@ window.EdaraLevels = (function () {
         const pts = (c.points || []).map(p => (p.title || '') + ' ' + (p.body || '')).join(' ');
         if (pts) out.push({ kind: 'point', subjectId: s.id, subjectName: s.name, chapterId: c.id, title: 'أهم نقاط ' + c.title, text: pts, href: '#/chapter/' + c.id + '/points' });
         const qs = qLists[si][ci] || [];
-        for (const q of qs) out.push({ kind: 'question', subjectId: s.id, subjectName: s.name, chapterId: c.id, title: q.prompt, text: (q.options || []).join(' '), href: '#/chapter/' + c.id + '/questions' });
+        for (const q of qs) { if (q.active === false) continue; out.push({ kind: 'question', subjectId: s.id, subjectName: s.name, chapterId: c.id, title: q.prompt, text: (q.options || []).join(' '), href: '#/chapter/' + c.id + '/questions' }); }
       }
     }
     SEARCH_CACHE = out;
