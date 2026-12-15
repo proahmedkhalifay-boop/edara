@@ -599,7 +599,7 @@
     if (!ch) { S.quiz = null; S.reader = null; return goneScreen('chapter'); }
     const idx = chs.findIndex(c => c.id === id);
     const prev = chs[idx - 1], next = chs[idx + 1];
-    const qs = liveQ(await DB.questions(id));
+    const qs = window.EdaraLiveQ(await DB.questions(id));
     const note = await DB.chapterNote(id).catch(() => null);
     const hlSet = new Set((note && note.highlights) || []);
     const best = U.bestAttemptByChapter();
@@ -694,9 +694,7 @@
   V.stopTimer = function () { if (timerId) { clearInterval(timerId); timerId = null; } };
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function letters(i) { return ['أ', 'ب', 'ج', 'د', 'هـ'][i] || ar(i + 1); }
-  /* الأسئلة المستبعدة (اتحل محلها أسئلة جديدة) بتفضل في القاعدة عشان محاولات الطلاب
-     القديمة تتعرض وتتراجع، لكنها مش بتدخل الاختبارات ولا العدّ. */
-  function liveQ(list) { return (list || []).filter(q => q && q.active !== false); }
+
 
   function feedback(item, ans, kind) {
     const answered = ans !== null && ans !== undefined && ans !== '';
@@ -716,12 +714,12 @@
       const rc = await DB.resolveChapter(id).catch(() => null);
       subjectId = rc ? rc.subjectId : id.replace(/-\d+$/, '');
       /* أسئلة الفصل بترتيب عشوائي كل مرة، مش بنفس الترتيب المحفوظ */
-      qs = shuffle(liveQ(await DB.questions(id)));
+      qs = shuffle(window.EdaraLiveQ(await DB.questions(id)));
     } else {
       subjectId = id;
       const s = S.subjects.find(x => x.id === id) || {};
       mix = s.exam_mix || (window.EDARA_CONFIG || {}).examMix || null;
-      qs = LV.pick(liveQ(await DB.subjectQuestions(id)), mix);
+      qs = LV.pick(window.EdaraLiveQ(await DB.subjectQuestions(id)), mix);
       limitSec = (s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) * 60;
     }
     if (!qs.length) {

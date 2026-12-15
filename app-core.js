@@ -8,12 +8,15 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-15b',
-  build: 'pilot17',
-  buildTime: '15/12 12:10',
+  build: 'pilot18',
+  buildTime: '15/12 12:25',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
 };
+/* الأسئلة المستبعدة (اتحل محلها أسئلة جديدة) بتفضل في القاعدة عشان محاولات الطلاب
+   القديمة تتعرض وتتراجع، لكنها مش بتدخل الاختبارات ولا العدّ ولا البحث. */
+window.EdaraLiveQ = function (list) { return (list || []).filter(function (q) { return q && q.active !== false; }); };
 /* مستويات صعوبة السؤال. أي سؤال قديم مالوش مستوى بيتعامل كـ«متوسط». */
 window.EdaraLevels = (function () {
   const ORDER = ['easy', 'medium', 'hard'];
