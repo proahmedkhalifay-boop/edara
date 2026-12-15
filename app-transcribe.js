@@ -191,9 +191,37 @@
     } while (off < bytes.length);
     const f = last && last.payload && last.payload.file;
     if (!f || !f.uri) throw err('upload', 'خطأ في رفع التسجيل — الرفع خلص بس مفيش ملف رجع. جرّب تاني.');
-    if (f.state && f.state !== 'ACTIVE') throw err('upload', 'خطأ في رفع التسجيل — الملف لسه بيتجهز (' + f.state + '). جرّب تاني بعد لحظات.');
+    const fname = f.name || String(f.uri).split('/v1beta/')[1] || null;
+    if (f.state && f.state !== 'ACTIVE') {
+      const e = err('upload', 'خطأ في رفع التسجيل — الملف لسه بيتجهز (' + f.state + '). جرّب تاني بعد لحظات.');
+      e.fileName = fname; throw e;
+    }
     if (onProgress) onProgress(100);
-    return f.uri;
+    return { uri: f.uri, name: fname };
+  }
+
+  /* ٣) مسح الملف المرفوع من Files API — بيتنفذ بعد التفريغ سواء نجح أو فشل.
+     أي فشل في المسح بيتسجل في الكونسول وبس، وعمره مايفشّل التفريغ. */
+  async function deleteFile(name, key, timeoutMs) {
+    if (!name) return { ok: false, reason: 'no-name' };
+    const url = api('/v1beta/' + String(name).replace(/^\/+/, ''));
+    const ms = Math.max(3000, Math.min(Number(timeoutMs) || 15000, 20000));
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const t = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) { } }, ms) : null;
+    try {
+      const r = await fetch(url, { method: 'DELETE', headers: { 'x-goog-api-key': key }, signal: ctrl ? ctrl.signal : undefined });
+      if (t) clearTimeout(t);
+      if (!r.ok) {
+        let body = ''; try { body = await r.text(); } catch (e) { }
+        try { console.warn('[transcribe] cleanup failed (' + r.status + '): ' + clip(body, 200)); } catch (e) { }
+        return { ok: false, status: r.status };
+      }
+      return { ok: true };
+    } catch (e) {
+      if (t) clearTimeout(t);
+      try { console.warn('[transcribe] cleanup failed: ' + ((e && e.message) || e)); } catch (e2) { }
+      return { ok: false, reason: 'network' };
+    }
   }
 
   /* ٢) التفريغ نفسه */
@@ -298,7 +326,16 @@
     const z = await compress(file, opts.onStage);
     if (opts.onCompressed) opts.onCompressed({ bytes: z.bytes.length, seconds: z.seconds });
     if (opts.onStage) opts.onStage('بيرفع التسجيل…');
-    const uri = await uploadAudio(z.bytes, key, opts.onUpload, opts.timeoutMs, opts.onRetry);
+    let up;
+    try {
+      up = await uploadAudio(z.bytes, key, opts.onUpload, opts.timeoutMs, opts.onRetry);
+    } catch (e) {
+      /* الرفع ممكن يكون أنشأ ملف قبل ما يفشل — بنمسحه برضه */
+      if (e && e.fileName) await deleteFile(e.fileName, key, opts.timeoutMs);
+      throw e;
+    }
+    const uri = up.uri;
+    try {
     if (opts.onStage) opts.onStage('بيفرّغ…');
     let raw, fallback = false;
     try {
@@ -320,11 +357,15 @@
       try { console.warn('[transcribe] sections failed: ' + (e && e.message)); } catch (_) { }
     }
     return { text: text, raw: raw, sectioned: sectioned, fallback: fallback, uri: uri, bytes: z.bytes.length, seconds: z.seconds, ms: Date.now() - t0 };
+    } finally {
+      /* الملف عمره مايفضل على جوجل بعد ما التفريغ يخلص — نجح أو فشل */
+      await deleteFile(up.name, key, opts.timeoutMs);
+    }
   }
 
   window.EdaraTranscribe = {
     getKey, setKey, maskKey, compress, transcribe, vocabulary, extractText, mapError, sectionPrompt,
-    uploadAudio, transcribeAudio, transcribeFallback, splitSections,
+    uploadAudio, transcribeAudio, transcribeFallback, splitSections, deleteFile,
     setBase: b => { baseOverride = b || null; },
     MODEL, FALLBACK_MODEL, SECTIONS_MODEL, MIME, SR, KBPS, TIMEOUT_MS, CHUNK, RETRY_DELAYS
   };
