@@ -553,7 +553,8 @@
         '<div style="font-weight:800;font-size:14px">' + esc(l.title || 'محاضرة') + '</div>' +
         '<div class="small muted" style="margin-top:4px;line-height:1.7">' + esc(s.name || '') + (chap ? ' · ' + esc(chap) : ' · من غير فصل') + '</div>' +
         '<div class="row small muted" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip gray">' + ar(words(l.body)) + ' كلمة</span>' +
-        '<span class="chip gray">' + fmt(l.updated_at || l.created_at) + '</span><span class="chip green">ظاهرة للطلبة</span></div>' +
+        '<span class="chip gray">' + fmt(l.updated_at || l.created_at) + '</span><span class="chip green">ظاهرة للطلبة</span>' +
+        (l.source === 'fallback' ? '<span class="chip amber">من المحرك البديل — مسودة</span>' : '') + '</div>' +
         '</div><div class="acts"><a class="btn btn-outline btn-sm" href="#/owner/lecture/' + l.id + '">' + I.edit + ' تعديل</a>' +
         '<button class="btn btn-danger btn-sm" data-del-lect="' + l.id + '" data-chap="' + l.chapter_id + '">' + I.trash + '</button></div></div></div>';
     }).join('');
@@ -635,6 +636,9 @@
       '<span class="small muted" id="trTimer"></span><span class="small muted" id="trMeta"></span></div>' +
       '<div style="margin-top:10px"><span class="chip amber" id="trState">حط ملف صوتي ومفتاح التفريغ</span></div>' +
       '<div class="small muted" style="margin-top:8px;line-height:1.9">الزر بيضغط التسجيل على جهازك (١٦ كيلو مونو) وبيبعته لمحرك التفريغ، والنص بيرجع في الخانة تحت تعدّله قبل ما تنشر. ولو حبيت تلزق النص بنفسك زي الأول، ده لسه شغال.</div>' +
+      '<div id="trDraft" class="callout amber" style="display:none;margin-top:12px;text-align:right;line-height:1.9">' +
+      '<div class="h">مسودة تقريبية — مش نص جاهز للنشر</div>' +
+      '<div class="small">النص ده طالع من محرك بديل، لأن محرك التفريغ الأساسي كان مش متاح بعد كل محاولاته. راجعه كلمة كلمة قبل النشر: كلمات مقطوعة أو مقلوبة، جمل ناقصة في آخر الفقرات، أسماء ومصطلحات المادة، وكلام الفصل اللي مش من المحاضرة.</div></div>' +
       '<div class="field" style="margin-top:12px"><label>نص المحاضرة</label><textarea id="trText" style="min-height:240px;line-height:2" placeholder="الصق نص المحاضرة هنا، أو اكتبه بنفسك. سطر قصير بينتهي بنقطتين (:) بيتحول لعنوان قسم، والسطر الفاضي بيفصل بين الفقرات">' + esc(editing ? editing.body : '') + '</textarea></div>' +
       '<div class="field" style="margin-top:10px"><label>عنوان المحاضرة</label><input name="title" id="lectTitle" placeholder="محاضرة ١ — يعني إيه إدارة تعليمية" value="' + esc(editing ? editing.title : '') + '"></div></div>' +
       '<div class="row" style="gap:10px;margin-top:14px"><button class="btn btn-primary" type="submit" style="flex:1">' + (editing ? 'حفظ التعديلات' : 'أضف للفصل') + '</button>' +
@@ -648,6 +652,7 @@
     const f = document.getElementById('lectForm');
     if (!f) return;
     let editing = null;
+    let draftFlag = false;
     const sub = document.getElementById('lectSub');
     const chap = document.getElementById('lectChap');
     const fillChapters = async (sid, sel) => {
@@ -714,6 +719,7 @@
         return;
       }
       if (ta && ta.value.trim() && !confirm('فيه نص في الخانة. أستبدله بالنص اللي هيرجع من التفريغ؟')) return;
+      let usedFallback = false;
       tr.disabled = true;
       const buildTag = 'نسخة ' + (((window.Edara || {}).CFG || {}).build || '');
       if (mt) mt.textContent = buildTag;
@@ -739,10 +745,15 @@
         if (ta) ta.value = out.text;
         const w = out.text.split(/\s+/).filter(Boolean).length;
         const nsec = out.text.split(/\n/).filter(x => /:\s*$/.test(x.trim())).length;
-        const pre = out.fallback ? 'خلص التفريغ بمحرك بديل — ' : 'خلص التفريغ — ';
-        setState('green', pre + (out.sectioned
-          ? w + ' كلمة في ' + nsec + ' أقسام، راجع النص وعدّله قبل النشر'
-          : w + ' كلمة (التقسيم لأقسام مظبطش، النص كله في خانة واحدة)'));
+        usedFallback = !!out.fallback;
+        draftFlag = usedFallback;
+        const dn = document.getElementById('trDraft');
+        if (dn) dn.style.display = usedFallback ? 'block' : 'none';
+        const tail = (out.sectioned
+          ? w + ' كلمة في ' + nsec + ' أقسام'
+          : w + ' كلمة (التقسيم لأقسام مظبطش، النص كله في خانة واحدة)');
+        if (usedFallback) setState('amber', 'مسودة تقريبية من محرك بديل (' + (out.fallbackModel || 'بديل') + ') — ' + tail + '، راجعها كلمة كلمة');
+        else setState('green', 'خلص التفريغ — ' + tail + '، راجع النص وعدّله قبل النشر');
       } catch (e) {
         setState('red', (e && e.message) || 'مش عارف أفرّغ');
         if (e && e.kind === 'key') { const i = document.getElementById('trKey'); if (i) i.focus(); }
@@ -761,9 +772,14 @@
       if (!cid) return U.toast('اختار الفصل');
       if (!text) return U.toast('مفيش نص — الصق النص أو دوس «فرّغ التسجيل»');
       const btn = f.querySelector('button[type=submit]');
+      if (draftFlag) {
+        const okDraft = confirm('النص ده طالع من محرك التفريغ البديل، يعني مسودة تقريبية مش نص جاهز.\n\nراجع قبل النشر:\n• كلمات مقطوعة أو مقلوبة\n• جمل ناقصة في آخر الفقرات\n• أسماء ومصطلحات المادة\n• كلام الفصل اللي مش من المحاضرة\n\nأنشر النص زي ما هو؟');
+        if (!okDraft) return;
+      }
+      const src = draftFlag ? 'fallback' : ((editing && editing.source) ? editing.source : 'primary');
       btn.disabled = true; btn.textContent = 'بيتحفظ…';
       try {
-        await DB.saveLecture({ id: editing ? editing.id : null, chapter_id: cid, subject_id: sid, title, text });
+        await DB.saveLecture({ id: editing ? editing.id : null, chapter_id: cid, subject_id: sid, title, text, source: src });
         U.toast(editing ? 'اتحفظت التعديلات' : 'اتضافت — هتظهر في تاب شرح الدكتور');
         location.hash = '#/owner/lectures';
       } catch (err) {

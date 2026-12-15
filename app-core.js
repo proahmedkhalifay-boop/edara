@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-15b',
-  build: 'pilot20',
-  buildTime: '15/12 12:40',
+  build: 'pilot21',
+  buildTime: '15/12 13:10',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
@@ -458,9 +458,12 @@ window.EdaraLevels = (function () {
     },
     async lectures() {
       if (!cloud) return [];
-      const { data, error } = await sb.from('lectures')
-        .select('id,chapter_id,subject_id,title,body,created_at,updated_at')
-        .order('created_at', { ascending: false });
+      const COLS = 'id,chapter_id,subject_id,title,body,created_at,updated_at';
+      let { data, error } = await sb.from('lectures').select(COLS + ',source').order('created_at', { ascending: false });
+      /* لو عمود source لسه مش موجود في القاعدة، منكسرش الشاشة */
+      if (error && /source/i.test(error.message || '')) {
+        ({ data, error } = await sb.from('lectures').select(COLS).order('created_at', { ascending: false }));
+      }
       if (error) throw error;
       return data || [];
     },
@@ -472,14 +475,20 @@ window.EdaraLevels = (function () {
         title: (l.title || 'محاضرة').slice(0, 160),
         body: l.text,
         published: true,
+        source: l.source === 'fallback' ? 'fallback' : 'primary',
         updated_at: new Date().toISOString()
       };
+      /* عمود source بيتشال لو القاعدة لسه مفيهاش العمود، بدل ما الحفظ يفشل */
+      const stripSource = r => { const c = Object.assign({}, r); delete c.source; return c; };
+      const noSource = e => /source/i.test((e && e.message) || '') && /column|schema/i.test((e && e.message) || '');
       let id = l.id;
       if (id) {
-        const { error } = await sb.from('lectures').update(payload).eq('id', id);
+        let { error } = await sb.from('lectures').update(payload).eq('id', id);
+        if (error && noSource(error)) ({ error } = await sb.from('lectures').update(stripSource(payload)).eq('id', id));
         if (error) throw error;
       } else {
-        const { data, error } = await sb.from('lectures').insert(payload).select('id').single();
+        let { data, error } = await sb.from('lectures').insert(payload).select('id').single();
+        if (error && noSource(error)) ({ data, error } = await sb.from('lectures').insert(stripSource(payload)).select('id').single());
         if (error) throw error;
         id = data && data.id;
       }
