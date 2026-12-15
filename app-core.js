@@ -7,9 +7,9 @@ window.EDARA_CONFIG = {
   appName: 'إدارة مدرسية',
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
-  contentVersion: '2026-12-15c',
-  build: 'pilot22',
-  buildTime: '15/12 19:10',
+  contentVersion: '2026-12-15d',
+  build: 'pilot23',
+  buildTime: '15/12 19:20',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
