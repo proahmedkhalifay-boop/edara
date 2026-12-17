@@ -563,11 +563,23 @@
       const toc = hcount ? '<div class="card tight drtoc"><b class="small">أقسام المحاضرة</b><div class="drchips">' +
         secs.filter(x => x.h).map((x, i) => '<button class="chip drjump" data-target="drsec-' + li + '-' + i + '">' + ar(i + 1) + '. ' + esc(x.h) + '</button>').join('') +
         '</div></div>' : '';
+      /* ألوان الأقسام المهمة: الأهمية · الأبعاد · المعوقات · المتطلبات — تلوين فقط، بدون أي تغيير في المحتوى */
+      const DR_ACCENTS = [
+        { k: /الأهمية|الاهمية/, c: '#2563eb', band: 'rgba(37,99,235,.055)', head: 'rgba(37,99,235,.13)' },
+        { k: /الأبعاد|الابعاد/, c: '#0d9488', band: 'rgba(13,148,136,.055)', head: 'rgba(13,148,136,.13)' },
+        { k: /المعوقات/, c: '#dc2626', band: 'rgba(220,38,38,.05)', head: 'rgba(220,38,38,.12)' },
+        { k: /المتطلبات/, c: '#ca8a04', band: 'rgba(202,138,4,.07)', head: 'rgba(202,138,4,.16)' }
+      ];
+      const drAccent = h => { for (let i = 0; i < DR_ACCENTS.length; i++) { if (DR_ACCENTS[i].k.test(h || '')) return DR_ACCENTS[i]; } return null; };
       let n = 0;
       const body = secs.map(x => {
         const idx = x.h ? n++ : -1;
-        return '<section class="drsec"' + (idx >= 0 ? ' id="drsec-' + li + '-' + idx + '"' : '') + '>' +
-          (x.h ? '<h3 class="drh"><span class="drn">' + ar(idx + 1) + '</span>' + esc(x.h) + '</h3>' : '') +
+        const ac = x.h ? drAccent(x.h) : null;
+        const secStyle = ac ? ' style="background:' + ac.band + ';border-right:4px solid ' + ac.c + ';border-radius:12px;padding:10px 12px;margin:10px 0"' : '';
+        const hStyle = ac ? ' style="background:' + ac.head + ';color:' + ac.c + ';border-radius:9px;padding:6px 10px;margin:0 0 6px"' : '';
+        const nStyle = ac ? ' style="background:' + ac.c + ';color:#fff"' : '';
+        return '<section class="drsec"' + (idx >= 0 ? ' id="drsec-' + li + '-' + idx + '"' : '') + secStyle + '>' +
+          (x.h ? '<h3 class="drh"' + hStyle + '><span class="drn"' + nStyle + '>' + ar(idx + 1) + '</span>' + esc(x.h) + '</h3>' : '') +
           x.ps.map(t => '<p>' + bold(t) + '</p>').join('') + '</section>';
       }).join('');
       return '<div class="drwrap">' + head + toc + '<div class="card drbody">' + body + '</div></div>';
