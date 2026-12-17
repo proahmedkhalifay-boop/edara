@@ -1806,6 +1806,17 @@
     }));
   }
 
+  /* الطالب اللي صفه اتشال من القاعدة (نداءاته بترجع 400): بنمسح جلسته من
+     الذاكرة ومن التخزين ونرجّعه لشاشة الدخول بدل ما نفضل عارضين داشبورد متخزن. */
+  U.dropStudentSession = function () {
+    try { if (DB.studentLogout) DB.studentLogout(); } catch (e) { }
+    S.user = null; S.profile = null;
+    resetUserState();
+    U.toast('الحساب ده مش موجود على السيرفر، ادخل باسمك تاني');
+    if (location.hash !== '#/start') location.hash = '#/start';
+    else { try { U.route(); } catch (e) { } }
+  };
+
   U.render = render;
   U.resetUserState = resetUserState;
   U.route = route;

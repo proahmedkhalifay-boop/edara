@@ -100,6 +100,48 @@ window.EdaraLevels = (function () {
       if (st) (remember === false ? sessionStorage : localStorage).setItem(SKEY, JSON.stringify(st));
     } catch (e) { }
   }
+
+  /* لو صف الطالب نفسه اتشال من القاعدة، كل نداء من نداءاته (student_progress /
+     student_attempts / student_flags) بيرجع 400، وكان التطبيق بيسكت ويرجع للكاش
+     المحلي فيفضل عارض داشبورد قديم لطالب مش موجود. هنا بنمسح جلسة الطالب وكاشها
+     ونرجّعه لشاشة الدخول بدل ما نعرض بيانات مش بتاعته. */
+  let staleStudentHandled = false;
+  function studentGone(err) {
+    if (!err) return false;
+    const code = String(err.code || (err.error && err.error.code) || '');
+    const status = Number(err.status || err.statusCode || (err.error && err.error.status) || 0);
+    const msg = String(err.message || err.error_description || err.details || '').toLowerCase();
+    if (status === 400 || status === 404) return true;
+    if (code === 'P0001' && /(student|token|session|جلسة)/.test(msg)) return true;
+    if (/(student not found|no such student|invalid token|session invalid|student invalid)/.test(msg)) return true;
+    return false;
+  }
+  function dropStudentSession() {
+    try {
+      const kill = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && /^edara_(student$|student:|progress_v1|flags_v1|attempts_v1)/.test(k)) kill.push(k);
+      }
+      kill.forEach(k => localStorage.removeItem(k));
+      try { sessionStorage.removeItem(SKEY); } catch (e) { }
+      try { sessionStorage.removeItem('edara_live'); } catch (e) { }
+    } catch (e) { }
+    studentMem = null;
+    setUid('');
+    const V = window.EdaraViews;
+    if (V && V.dropStudentSession) { try { V.dropStudentSession(); } catch (e) { } }
+    else {
+      try { if (V && V.resetUserState) V.resetUserState(); } catch (e) { }
+      if (!staleStudentHandled) {
+        staleStudentHandled = true;
+        try { if (V && V.toast) V.toast('الحساب ده مش موجود على السيرفر، ادخل باسمك تاني'); } catch (e) { }
+        try { if (location.hash !== '#/start') location.hash = '#/start'; } catch (e) { }
+        setTimeout(() => { staleStudentHandled = false; }, 4000);
+      }
+    }
+  }
+
   function studentErr(m) {
     const s = String(m || '');
     if (s.indexOf('too short') > -1) return 'اسم المستخدم لازم ٣ حروف على الأقل، والاسم حرفين على الأقل';
@@ -685,6 +727,7 @@ window.EdaraLevels = (function () {
             try { localStorage.setItem(uk('edara_progress_v1'), JSON.stringify(m)); } catch (e) { }
             return m;
           } catch (e) {
+            if (studentGone(e)) { dropStudentSession(); return {}; }
             try { return JSON.parse(localStorage.getItem(uk('edara_progress_v1')) || '{}'); } catch (e2) { return {}; }
           }
         }
@@ -724,6 +767,7 @@ window.EdaraLevels = (function () {
             try { localStorage.setItem(uk('edara_flags_v1'), JSON.stringify(ids)); } catch (e) { }
             return ids;
           } catch (e) {
+            if (studentGone(e)) { dropStudentSession(); return []; }
             try { return JSON.parse(localStorage.getItem(uk('edara_flags_v1')) || '[]'); } catch (e2) { return []; }
           }
         }
@@ -786,6 +830,7 @@ window.EdaraLevels = (function () {
             if (error) throw error;
             return data || [];
           } catch (e) {
+            if (studentGone(e)) { dropStudentSession(); return []; }
             try { return JSON.parse(localStorage.getItem(uk('edara_attempts_v1')) || '[]'); } catch (e2) { return []; }
           }
         }
