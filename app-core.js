@@ -7,9 +7,9 @@ window.EDARA_CONFIG = {
   appName: 'إدارة مدرسية',
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
-  contentVersion: '2026-12-17b',
-  build: 'pilot33',
-  buildTime: '17/12 13:55',
+  contentVersion: '2026-12-17c',
+  build: 'pilot34',
+  buildTime: '17/12 19:50',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
@@ -424,14 +424,14 @@ window.EdaraLevels = (function () {
       /* الخفيف الأول: المواد وقايمة الفصول بدون نص المحاضرات، عشان الشاشة تفتح بسرعة */
       const [subsRes, chsRes] = await Promise.all([
         sb.from('subjects').select('*').order('sort'),
-        sb.from('chapters').select('id,subject_id,number,title,pages_from,pages_to').order('number')
+        sb.from('chapters').select('id,subject_id,number,title,pages_from,pages_to,hidden').order('number')
       ]);
       if (subsRes.error) throw subsRes.error;
       if (chsRes.error) throw chsRes.error;
       CC.subjects = subsRes.data || [];
       cSetNow('subjects', CC.subjects);
       const grouped = {};
-      (chsRes.data || []).forEach(c => { (grouped[c.subject_id] = grouped[c.subject_id] || []).push(c); });
+      (chsRes.data || []).forEach(c => { if (c.hidden) return; (grouped[c.subject_id] = grouped[c.subject_id] || []).push(c); });
       /* قايمة الفصول الخفيفة متمسحش نص المحاضرات المتخزن قبل كده (الأوفلاين بيعتمد عليه) */
       Object.keys(grouped).forEach(k => {
         const prev = CC.chapters[k] || cGet('ch:' + k) || [];
@@ -634,12 +634,12 @@ window.EdaraLevels = (function () {
         if (!subjectId || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(subjectId))) return [];
         if (CC.chapters[subjectId]) return CC.chapters[subjectId];
         const stored = cGet('ch:' + subjectId);
-        if (stored) { CC.chapters[subjectId] = stored; return stored; }
+        if (stored) { const vis = stored.filter(c => !c.hidden); CC.chapters[subjectId] = vis; return vis; }
         if (offlineNow()) return [];
         try {
           const { data, error } = await sb.from('chapters').select('*').eq('subject_id', subjectId).order('number');
           if (error) return [];
-          CC.chapters[subjectId] = data || []; cSet('ch:' + subjectId, CC.chapters[subjectId]);
+          CC.chapters[subjectId] = (data || []).filter(c => !c.hidden); cSet('ch:' + subjectId, CC.chapters[subjectId]);
           return CC.chapters[subjectId];
         } catch (e) { return []; }
       }
