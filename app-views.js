@@ -464,14 +464,17 @@
     if (!chs.length) {
       html += '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.layers + '</div>محتوى المادة لسه بيترفع.<br>هيظهر هنا أول ما صاحب المنصة يرفعه.</div></div>';
     }
+    /* فصول معلّمة «مهم» — الفصل اللي الدكتور شرح فيه أسئلة مقالية محددة */
+    const HOT_CH = new Set(['33819400-268d-4954-bfa2-bb7cec510ca1']);
     for (const ch of chs) {
       const p = U.chapterPct(ch, best);
       const done = p >= 80;
       const isNext = nextCh && nextCh.id === ch.id && !done;
       const qcount = (await DB.questions(ch.id)).length;
-      html += '<a class="chapter ' + (done ? 'done' : '') + ' ' + (isNext ? 'active' : '') + '" href="#/chapter/' + ch.id + '">' +
+      const hot = HOT_CH.has(ch.id);
+      html += '<a class="chapter ' + (done ? 'done' : '') + ' ' + (isNext ? 'active' : '') + (hot ? ' hot' : '') + '" href="#/chapter/' + ch.id + '">' +
         '<div class="badge">' + (done ? I.check : ar(ch.number)) + '</div>' +
-        '<div class="grow"><div class="tt">' + esc(ch.title) + '</div>' +
+        '<div class="grow"><div class="tt">' + esc(ch.title) + (hot ? ' <span class="hotchip">مهم</span>' : '') + '</div>' +
         '<div class="mm">' + ar(qcount) + ' سؤال · ' + (done ? 'مكتمل' : p > 0 ? 'جاري الآن' : 'لم يبدأ') + '</div></div>' +
         '<div class="small" style="font-weight:800;color:' + (p > 0 ? '#4f46e5' : '#b6bdd0') + '">' + (p > 0 ? pct(p) : '—') + '</div></a>';
     }
@@ -565,6 +568,7 @@
         '</div></div>' : '';
       /* ألوان الأقسام المهمة: الأهمية · الأبعاد · المعوقات · المتطلبات — تلوين فقط، بدون أي تغيير في المحتوى */
       const DR_ACCENTS = [
+        { k: /مهم/, c: '#b91c1c', band: 'rgba(185,28,28,.06)', head: 'rgba(185,28,28,.15)' },
         { k: /الأهمية|الاهمية/, c: '#2563eb', band: 'rgba(37,99,235,.055)', head: 'rgba(37,99,235,.13)' },
         { k: /الأبعاد|الابعاد/, c: '#0d9488', band: 'rgba(13,148,136,.055)', head: 'rgba(13,148,136,.13)' },
         { k: /المعوقات/, c: '#dc2626', band: 'rgba(220,38,38,.05)', head: 'rgba(220,38,38,.12)' },
