@@ -442,7 +442,7 @@
     const chs = await DB.chapters(id);
     const best = U.bestAttemptByChapter();
     const st = U.subjectStats(id, chs, best);
-    const qs = await DB.subjectQuestions(id);
+    const qs = window.EdaraLiveQ(await DB.subjectQuestions(id));
     let nextCh = chs.find(c => U.chapterPct(c, best) < 80) || chs[0];
     let html = '<div class="page" style="padding-bottom:0">' +
       '<div class="hero" style="padding-bottom:26px"><div class="hero-in">' +
@@ -712,6 +712,15 @@
   V.stopTimer = function () { if (timerId) { clearInterval(timerId); timerId = null; } };
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function letters(i) { return ['أ', 'ب', 'ج', 'د', 'هـ'][i] || ar(i + 1); }
+  /* ترتيب الاختيارات بيتلخبط في كل عرض، والإجابة بتتخزن بالـ index الأصلي
+     عشان التصحيح والمحاولات والإحصائيات تفضل صح مهما كان مكان الاختيار */
+  function withOrders(qs) {
+    return (qs || []).map(function (q) {
+      if (!q || q.type !== 'mcq' || !(q.options || []).length) return q;
+      const order = shuffle(q.options.map(function (_, k) { return k; }));
+      return Object.assign({}, q, { _order: order });
+    });
+  }
 
 
   function feedback(item, ans, kind) {
@@ -732,12 +741,12 @@
       const rc = await DB.resolveChapter(id).catch(() => null);
       subjectId = rc ? rc.subjectId : id.replace(/-\d+$/, '');
       /* أسئلة الفصل بترتيب عشوائي كل مرة، مش بنفس الترتيب المحفوظ */
-      qs = shuffle(window.EdaraLiveQ(await DB.questions(id)));
+      qs = withOrders(shuffle(window.EdaraLiveQ(await DB.questions(id))));
     } else {
       subjectId = id;
       const s = S.subjects.find(x => x.id === id) || {};
       mix = s.exam_mix || (window.EDARA_CONFIG || {}).examMix || null;
-      qs = LV.pick(window.EdaraLiveQ(await DB.subjectQuestions(id)), mix);
+      qs = withOrders(LV.pick(window.EdaraLiveQ(await DB.subjectQuestions(id)), mix));
       limitSec = (s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) * 60;
     }
     if (!qs.length) {
@@ -764,8 +773,11 @@
     const ans = q.answers[i];
     let input = '';
     if (item.type === 'mcq') {
-      input = (item.options || []).map((o, k) =>
-        '<button class="opt ' + (ans === k ? 'on' : '') + '" data-opt="' + k + '"><span class="lt">' + letters(k) + '</span><span>' + esc(o) + '</span></button>').join('');
+      const opts = item.options || [];
+      /* العرض بالترتيب المخلوط، و data-opt بيرجع للـ index الأصلي */
+      const order = (item._order && item._order.length === opts.length) ? item._order : opts.map(function (_, k) { return k; });
+      input = order.map((orig, k) =>
+        '<button class="opt ' + (ans === orig ? 'on' : '') + '" data-opt="' + orig + '"><span class="lt">' + letters(k) + '</span><span>' + esc(opts[orig]) + '</span></button>').join('');
     } else if (item.type === 'tf') {
       input = '<div class="tf"><button data-tf="true" class="' + (ans === true ? 'on' : '') + '">' + I.check + ' صح</button>' +
         '<button data-tf="false" class="' + (ans === false ? 'on err' : '') + '">' + I.x + ' خطأ</button></div>';
@@ -1342,7 +1354,7 @@
       const rows = await DB.mistakes();
       const all = await DB.questions(cid);
       const dueIds = new Set(rows.filter(r => !r.due_at || new Date(r.due_at) <= new Date()).map(r => r.question_id));
-      const qs = all.filter(q => dueIds.has(q.id));
+      const qs = withOrders(all.filter(q => dueIds.has(q.id)));
       if (!qs.length) return U.toast('مفيش أسئلة مستحقة');
       const rc2 = await DB.resolveChapter(cid).catch(() => null);
       S.quiz = { kind: 'retry', subjectId: rc2 ? rc2.subjectId : cid.replace(/-\d+$/, ''), chapterId: cid, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec: 0 };

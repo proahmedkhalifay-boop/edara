@@ -62,7 +62,8 @@
       DB.listStudents().catch(() => []),
       DB.allAttempts().catch(() => [])
     ]);
-    const qn = (await Promise.all(subs.map(s => DB.subjectQuestions(s.id).catch(() => [])))).reduce((n, l) => n + l.length, 0);
+    /* عدد الأسئلة النشطة بس — الصفوف المتقاعدة (active=false) مش بتتحسب */
+    const qn = (await Promise.all(subs.map(s => DB.subjectQuestions(s.id).catch(() => [])))).reduce((n, l) => n + l.filter(q => q && q.active !== false).length, 0);
     const tiles = [[subs.length, 'مواد'], [students.length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
     const usersBtn = '<a class="btn btn-primary" href="#/owner/users" style="margin-top:14px;width:100%;justify-content:center">' + I.users + ' الأشخاص المسجلين</a>';
     const bell = '';
@@ -308,11 +309,12 @@
           : '<div class="card"><div class="empty"><div class="em">' + I.layers + '</div>مفيش فصول في المادة دي</div></div>') + '</div>', 'بنك الأسئلة', '#/owner/questions');
     }
     const qs = await DB.questions(chapterId);
+    const qsAct = qs.filter(q => q && q.active !== false).length;
     const ch = chs.find(c => c.id === chapterId) || {};
     const LV = window.EdaraLevels;
     const cnt = { easy: 0, medium: 0, hard: 0 };
     if (LV) qs.forEach(q => cnt[LV.of(q)]++);
-    return A.wrap('<div class="section-title"><h2>' + esc(ch.title || '') + '</h2><span class="chip">' + ar(qs.length) + ' سؤال</span></div>' +
+    return A.wrap('<div class="section-title"><h2>' + esc(ch.title || '') + '</h2><span class="chip">' + ar(qsAct) + ' سؤال نشط' + (qsAct !== qs.length ? ' من ' + ar(qs.length) : '') + '</span></div>' +
       (qs.length && LV ? '<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">' +
         '<button class="chip" data-lvf="">الكل ' + ar(qs.length) + '</button>' +
         LV.ORDER.map(l => '<button class="chip ' + LV.COLOR[l] + '" data-lvf="' + l + '">' + LV.AR[l] + ' ' + ar(cnt[l]) + '</button>').join('') + '</div>' : '') +
@@ -320,6 +322,7 @@
         '<div class="lrow" data-lvrow="' + (LV ? LV.of(q) : 'medium') + '"><span class="ic">' + ({ mcq: 'أ', tf: '✓', essay: '✎' }[q.type] || '؟') + '</span>' +
         '<div class="tx"><div class="a" style="font-size:13px">' + esc(q.prompt).slice(0, 70) + '</div>' +
         '<div class="b">' + ({ mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', essay: 'مقالي' }[q.type]) + ' · ' + ar(q.points) + ' درجة' +
+        (q.active === false ? ' · <span class="chip gray" style="font-size:10.5px;padding:1px 7px">موقوف</span>' : '') +
         (LV ? ' · <span class="chip ' + LV.COLOR[LV.of(q)] + '" style="font-size:10.5px;padding:1px 7px">' + LV.AR[LV.of(q)] + '</span>' : '') + '</div></div>' +
         '<button class="btn btn-outline btn-sm" data-editq="' + q.id + '">تعديل</button>' +
         '<button class="btn btn-danger btn-sm" data-delq="' + q.id + '">حذف</button></div>').join('') + '</div>' : '') +
