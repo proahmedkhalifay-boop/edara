@@ -252,21 +252,6 @@
       const st = U.subjectStats(s.id, chs, best);
       per[s.id] = st.pct; doneAll += st.done; totalAll += st.total;
     }
-    /* متوسط الدرجة لكل مادة + أضعف مادة (اللي عندها محاولات) */
-    const sc = {};
-    S.attempts.forEach(a => {
-      const b = a.breakdown || {}; const o = (b.mcq ? b.mcq.p : 0) + (b.tf ? b.tf.p : 0);
-      if (!o) return;
-      const p = Math.round((a.score / o) * 100);
-      const cur = sc[a.subject_id] || (sc[a.subject_id] = { sum: 0, n: 0 });
-      cur.sum += p; cur.n++;
-    });
-    let weakest = null;
-    S.subjects.forEach(s => {
-      const c = sc[s.id]; if (!c || !c.n) return;
-      const avgS = Math.round(c.sum / c.n);
-      if (!weakest || avgS < weakest.avg) weakest = { s, avg: avgS, n: c.n };
-    });
     const dp = U.diplomaPct(per);
     const name = (S.profile && S.profile.name) || 'طالب';
     const first = name.split(' ')[0];
@@ -299,10 +284,6 @@
   V.subjects = async function () {
     const best = U.bestAttemptByChapter();
     let html = '<div class="page"><div class="topbar"><div><div class="hi small muted">دبلوم إدارة مدرسية</div><h2>موادي</h2></div><span class="chip">' + ar(S.subjects.length) + ' مواد</span></div><div class="pad">';
-    if (window.EdaraStartFlag && window.EdaraStartFlag()) {
-      html += '<a class="card rise" href="#/where" style="display:block;text-align:right;margin-bottom:14px"><div class="row between"><div><div style="font-weight:800">من فين أبدأ؟</div>' +
-        '<div class="small muted" style="margin-top:4px">ترتيب المواد بالأسهل والأصغر، على حسب محتواك ودرجاتك</div></div><span class="chip">جديد</span></div></a>';
-    }
     for (const [i, s] of S.subjects.entries()) {
       const chs = await DB.chapters(s.id);
       const st = U.subjectStats(s.id, chs, best);
@@ -314,101 +295,6 @@
     html += '</div>' + nav('#/subjects') + '</div>';
     return html;
   };
-
-  /* ---------------- من فين أبدأ؟ (خلف فلاج) ---------------- */
-  (function () {
-    const U = window.EdaraUI, { S, I, ar, pct, esc } = U;
-    const { DB } = window.Edara;
-    /* الشاشة بقت مفتوحة للطلبة كلهم بعد ما اتعتمدت. لو احتجنا نقفلها مؤقتًا:
-       ?flags=off في اللينك، أو localStorage edara_flag_start = '0' */
-    const flag = () => {
-      try {
-        if (/(^|[?&])flags?=[^&]*off/.test(location.search)) return false;
-        if (localStorage.getItem('edara_flag_start') === '0') return false;
-        return true;
-      } catch (e) { return true; }
-    };
-    window.EdaraStartFlag = flag;
-
-    const fmtWords = w => w >= 10000 ? '~' + ar(Math.round(w / 1000)) + ' ألف كلمة' : w >= 1000 ? '~' + ar(Math.round(w / 100) / 10) + ' ألف كلمة' : '~' + ar(w) + ' كلمة';
-    const fmtHours = h => { const i = Math.floor(h), f = h - i; if (f >= 0.25 && f < 0.75) return (i === 1 ? 'ساعة ونص' : ar(i) + ' ساعات ونص'); const r = Math.max(1, Math.round(h)); return (r === 1 ? 'ساعة' : ar(r) + ' ساعات'); };
-    function words(x) {
-      if (!x) return 0;
-      if (typeof x === 'string') return x.trim().split(/\s+/).filter(Boolean).length;
-      if (Array.isArray(x)) return x.reduce((a, y) => a + words(y), 0);
-      let n = 0;
-      ['paragraphs', 'body', 'term', 'definition', 'explanation', 'title', 'text'].forEach(k => { if (x[k]) n += words(x[k]); });
-      return n;
-    }
-    function scoreOf(a) {
-      const b = a.breakdown || {}; const o = (b.mcq ? b.mcq.p : 0) + (b.tf ? b.tf.p : 0);
-      return o ? Math.round((a.score / o) * 100) : null;
-    }
-    async function stats(s) {
-      const chs = await (DB.chapterBody ? DB.chapterBody(s.id) : DB.chapters(s.id));
-      let w = 0, full = 0, withPages = 0, pages = 0;
-      chs.forEach(c => {
-        w += words(c.explain) + words(c.points) + words(c.elements);
-        if ((c.elements || []).length) full++;
-        if (c.pages_from && c.pages_to) { withPages++; pages += Math.max(0, (+c.pages_to) - (+c.pages_from) + 1); }
-      });
-      const mine = S.attempts.filter(a => a.subject_id === s.id).map(scoreOf).filter(x => x !== null);
-      const avg = mine.length ? Math.round(mine.reduce((a, x) => a + x, 0) / mine.length) : null;
-      const hours = Math.round(((w / 120) + 75 + 3 * chs.length) / 60 * 10) / 10;
-      return { s, ch: chs.length, qs: chs.length * 24, w, full, withPages, pages, avg, n: mine.length, hours };
-    }
-    function band(ease, list) {
-      const sorted = list.map(x => x.ease).slice().sort((a, b) => b - a);
-      const hi = sorted[Math.floor(sorted.length / 3)] || 100, lo = sorted[Math.floor(sorted.length * 2 / 3)] || 0;
-      if (ease >= hi) return { k: 'easy', t: 'سهل', c: 'green' };
-      if (ease <= lo) return { k: 'hard', t: 'صعب', c: 'amber' };
-      return { k: 'mid', t: 'متوسط', c: 'blue' };
-    }
-    V.where = async function (mode) {
-      const list = [];
-      for (const s of S.subjects) list.push(await stats(s));
-      const ws = list.map(x => x.w), cs = list.map(x => x.ch);
-      const wmin = Math.min(...ws), wmax = Math.max(...ws), cmin = Math.min(...cs), cmax = Math.max(...cs);
-      list.forEach(x => {
-        const nw = wmax === wmin ? 0 : (x.w - wmin) / (wmax - wmin);
-        const nc = cmax === cmin ? 0 : (x.ch - cmin) / (cmax - cmin);
-        x.struct = Math.round(100 * (1 - (0.6 * nw + 0.4 * nc)));
-        x.ease = x.avg === null ? x.struct : Math.round(0.6 * x.avg + 0.4 * x.struct);
-        x.weak = x.avg !== null && x.avg < 60;
-      });
-      list.forEach(x => { x.b = band(x.ease, list); });
-      const weak = list.filter(x => x.weak).sort((a, b) => a.avg - b.avg);
-      const rest = list.filter(x => !x.weak).sort(mode === 'biggest' ? (a, b) => b.w - a.w : (a, b) => b.ease - a.ease);
-      const ordered = weak.concat(rest);
-      const seg = (k, t) => '<a href="#/where' + (k === 'biggest' ? '/biggest' : '') + '" style="text-decoration:none;padding:10px 16px;border-radius:14px;font-weight:800;font-size:14px;' +
-        (mode === k ? 'background:#4f46e5;color:#fff;box-shadow:0 6px 14px rgba(79,70,229,.28)' : 'background:#eef0f6;color:#5b6480') + '">' + t + '</a>';
-      let html = '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/subjects">' + I.chev + '</a><b style="font-size:16px">من فين أبدأ؟</b><span style="width:40px"></span></div><div class="pad">' +
-        '<div class="row" style="gap:8px;margin:2px 0 12px">' + seg('easiest', 'الأسهل الأول') + seg('biggest', 'الأكبر أولًا') + '</div>' +
-        '<div class="callout" style="background:#eef0ff;border:1px solid #dcdffb;text-align:right"><div class="small" style="line-height:1.9">الترتيب بيحسب <b>حجم المحتوى</b> و<b>متوسط درجاتك</b>. أي مادة متوسطك فيها أقل من ٦٠٪ بتظهر الأول بعلامة «محتاج تركيز». الساعات تقديرية.</div></div>';
-      const card = x => {
-        const sizeLine = fmtWords(x.w) + ' · ~' + fmtHours(x.hours);
-        const pageLine = x.withPages === x.ch && x.pages ? ' · ' + ar(x.pages) + ' صفحة' : '';
-        const summaryNote = x.full === 0 ? '<div class="small" style="color:#b06a00;margin-top:6px">الفصول دي ملخصات مش محاضرات كاملة، فالحجم مش مقياس كامل لصعوبتها.</div>' : '';
-        const reason = x.weak ? '<div class="small" style="color:#b06a00;margin-top:6px">متوسطك ' + pct(x.avg) + ' في ' + ar(x.n) + ' محاولة — ابدأ بيها قبل غيرها.</div>' : '';
-        return '<div class="card rise whereCard" style="text-align:right">' +
-          '<div class="row between"><div style="font-weight:800">' + esc(x.s.name) + '</div><span class="row" style="gap:6px">' +
-          (x.weak ? '<span class="chip amber">محتاج تركيز</span>' : '<span class="chip ' + x.b.c + '">' + x.b.t + '</span>') + '</span></div>' +
-          '<div class="small muted" style="margin-top:2px">' + esc(x.s.doctor) + '</div>' +
-          '<div class="row small muted" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip gray">' + ar(x.ch) + ' فصول</span>' +
-          '<span class="chip gray">' + ar(x.qs) + ' سؤال</span><span class="chip gray">' + sizeLine + pageLine + '</span>' +
-          (x.avg !== null ? '<span class="chip ' + (x.avg >= 60 ? 'green' : 'amber') + '">' + ar(x.n) + ' محاولة</span>' : '<span class="chip gray">لسه مفيش امتحان</span>') + '</div>' +
-          summaryNote + reason +
-          '<div style="margin-top:10px"><a class="btn btn-primary btn-sm" style="display:inline-block;width:auto;padding:9px 26px" href="#/subject/' + x.s.id + '">ابدأ</a></div></div>';
-      };
-      const gridCss = '<style>@media(min-width:980px){[data-route="where"] .whereGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}[data-route="where"] .whereGrid--wide{grid-template-columns:1fr}[data-route="where"] .whereCard{display:flex;flex-direction:column;justify-content:space-between;height:100%;margin:0}[data-route="where"] .whereGrid--wide .whereCard{flex-direction:row;flex-wrap:wrap;align-items:center;gap:18px}[data-route="where"] .whereGrid--wide .whereCard>div:first-child{flex:1 1 320px}[data-route="where"] .whereGrid+.section-title{margin-top:22px}}</style>';
-      html = html.replace('</div><div class="pad">', '</div><div class="pad">' + gridCss).replace('</div>' + '</div>', '</div>' + '</div>');
-      if (weak.length) html += '<div class="section-title"><h2>محتاج تركيز</h2></div><div class="whereGrid whereGrid--wide">' + weak.map(card).join('') + '</div>';
-      html += '<div class="section-title"><h2>' + (mode === 'biggest' ? 'من الأكبر للأصغر' : 'من الأسهل للأصعب') + '</h2></div><div class="whereGrid">' + rest.map(card).join('') + '</div>';
-      html += '</div>' + V.nav('#/subjects') + '</div>';
-      return html;
-    };
-  })();
-
   window.EdaraViews = V;
 })();
 
@@ -442,7 +328,7 @@
     const chs = await DB.chapters(id);
     const best = U.bestAttemptByChapter();
     const st = U.subjectStats(id, chs, best);
-    const qs = window.EdaraLiveQ(await DB.subjectQuestions(id));
+    const qs = await DB.subjectQuestions(id);
     let nextCh = chs.find(c => U.chapterPct(c, best) < 80) || chs[0];
     let html = '<div class="page" style="padding-bottom:0">' +
       '<div class="hero" style="padding-bottom:26px"><div class="hero-in">' +
@@ -464,17 +350,14 @@
     if (!chs.length) {
       html += '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.layers + '</div>محتوى المادة لسه بيترفع.<br>هيظهر هنا أول ما صاحب المنصة يرفعه.</div></div>';
     }
-    /* فصول معلّمة «مهم» — الفصل اللي الدكتور شرح فيه أسئلة مقالية محددة */
-    const HOT_CH = new Set(['33819400-268d-4954-bfa2-bb7cec510ca1']);
     for (const ch of chs) {
       const p = U.chapterPct(ch, best);
       const done = p >= 80;
       const isNext = nextCh && nextCh.id === ch.id && !done;
       const qcount = (await DB.questions(ch.id)).length;
-      const hot = HOT_CH.has(ch.id);
-      html += '<a class="chapter ' + (done ? 'done' : '') + ' ' + (isNext ? 'active' : '') + (hot ? ' hot' : '') + '" href="#/chapter/' + ch.id + '">' +
+      html += '<a class="chapter ' + (done ? 'done' : '') + ' ' + (isNext ? 'active' : '') + '" href="#/chapter/' + ch.id + '">' +
         '<div class="badge">' + (done ? I.check : ar(ch.number)) + '</div>' +
-        '<div class="grow"><div class="tt">' + esc(ch.title) + (hot ? ' <span class="hotchip">مهم</span>' : '') + '</div>' +
+        '<div class="grow"><div class="tt">' + esc(ch.title) + '</div>' +
         '<div class="mm">' + ar(qcount) + ' سؤال · ' + (done ? 'مكتمل' : p > 0 ? 'جاري الآن' : 'لم يبدأ') + '</div></div>' +
         '<div class="small" style="font-weight:800;color:' + (p > 0 ? '#4f46e5' : '#b6bdd0') + '">' + (p > 0 ? pct(p) : '—') + '</div></a>';
     }
@@ -502,122 +385,17 @@
     return out;
   }
 
-  /* ---------------- شرح الدكتور (نسخة مكتوبة من المحاضرة) — خلف فلاج ---------------- */
-  /* الشاشة مفتوحة للجميع بعد ما اتعتمدت. للقفل المؤقت: ?flags=off أو edara_flag_doctor='0' */
-  window.EdaraDoctorFlag = function () {
-    try {
-      if (/(^|[?&])flags?=[^&]*(off|0)/.test(location.search)) return false;
-      if (localStorage.getItem('edara_flag_doctor') === '0') return false;
-      return true;
-    } catch (e) { return true; }
-  };
-  /* النص بيتقسم أقسام: أي سطر قصير بينتهي بنقطتين، أو سطر بيبدأ بـ ## ، يبقى عنوان */
-  function transcriptSections(txt) {
-    const blocks = String(txt || '').split(/\n{2,}/).map(x => x.trim()).filter(Boolean);
-    const out = [];
-    let cur = { h: '', ps: [] };
-    const push = () => { if (cur.h || cur.ps.length) out.push(cur); };
-    blocks.forEach(b => {
-      const lines = b.split('\n').map(x => x.trim()).filter(Boolean);
-      const first = lines[0] || '';
-      /* عنوان: سطر قصير بينتهي بنقطتين، أو سطر بيبدأ بـ ## — حتى لو جوه بلوك فيه كلام بعده */
-      const isHead = /^##\s+/.test(first) || (first.length <= 70 && /:$/.test(first) && !/[.؟!]/.test(first));
-      if (isHead) {
-        push();
-        cur = { h: first.replace(/^##\s+/, '').replace(/:$/, ''), ps: [] };
-        lines.shift();
-      }
-      if (lines.length) cur.ps.push(lines.join(' ').replace(/\s+/g, ' '));
-    });
-    push();
-    return out.filter(x => x.h || x.ps.length);
-  }
-  function transcriptStats(txt) {
-    const words = String(txt || '').trim().split(/\s+/).filter(Boolean).length;
-    return { words, minutes: Math.max(1, Math.round(words / 170)) };
-  }
-  V.doctorTab = async function (ch) {
-    let list = [];
-    try { list = await DB.chapterLectures(ch.id); } catch (e) { list = []; }
-    list = (list || []).filter(r => r && String(r.text || '').trim());
-    if (!list.length) {
-      return '<div class="card"><div class="empty" style="padding:30px 8px"><div class="em">' + I.layers + '</div>' +
-        'شرح الدكتور لسه بيترفع<br><span class="small muted">النص المكتوب لمحاضرة الفصل هيظهر هنا أول ما الدكتور يرفعه.</span></div></div>';
-    }
-    const many = list.length > 1;
-    return list.map((rec, li) => {
-      const txt = rec.text;
-      const secs = transcriptSections(txt);
-      const st = transcriptStats(txt);
-      const title = String(rec.title || '').trim() || 'شرح الدكتور';
-      const hcount = secs.filter(x => x.h).length;
-      const head = '<div class="card drhead">' +
-        '<div class="row between" style="align-items:flex-start;gap:10px"><div>' +
-        '<div class="small muted">نسخة مكتوبة من تسجيل المحاضرة</div>' +
-        '<h3 style="margin:4px 0 0">' + esc(title) + '</h3></div>' +
-        '<span class="chip green">متاح</span></div>' +
-        '<div class="row small muted drmeta">' +
-        (many ? '<span class="chip gray">محاضرة ' + ar(li + 1) + ' من ' + ar(list.length) + '</span>' : '') +
-        '<span class="chip gray">' + ar(st.words) + ' كلمة</span>' +
-        '<span class="chip gray">~' + ar(st.minutes) + ' دقيقة قراءة</span>' +
-        (hcount ? '<span class="chip gray">' + ar(hcount) + ' أقسام</span>' : '') + '</div>' +
-        '<div class="small muted" style="margin-top:10px;line-height:1.9">النص ده نفس كلام المحاضرة، مكتوب زي ما اتقال. تقدر تقراه كله أو تروح للقسم اللي محتاجه.</div>' +
-        '</div>';
-      const toc = hcount ? '<div class="card tight drtoc"><b class="small">أقسام المحاضرة</b><div class="drchips">' +
-        secs.filter(x => x.h).map((x, i) => '<button class="chip drjump" data-target="drsec-' + li + '-' + i + '">' + ar(i + 1) + '. ' + esc(x.h) + '</button>').join('') +
-        '</div></div>' : '';
-      /* ألوان الأقسام المهمة: الأهمية · الأبعاد · المعوقات · المتطلبات — تلوين فقط، بدون أي تغيير في المحتوى */
-      const DR_ACCENTS = [
-        { k: /مهم/, c: '#b91c1c', band: 'rgba(185,28,28,.06)', head: 'rgba(185,28,28,.15)' },
-        { k: /الأهمية|الاهمية/, c: '#2563eb', band: 'rgba(37,99,235,.055)', head: 'rgba(37,99,235,.13)' },
-        { k: /الأبعاد|الابعاد/, c: '#0d9488', band: 'rgba(13,148,136,.055)', head: 'rgba(13,148,136,.13)' },
-        { k: /المعوقات/, c: '#dc2626', band: 'rgba(220,38,38,.05)', head: 'rgba(220,38,38,.12)' },
-        { k: /المتطلبات|الوظائف|الآليات|اليات|أفضل الممارسات/, c: '#ca8a04', band: 'rgba(202,138,4,.07)', head: 'rgba(202,138,4,.16)' },
-        { k: /الخصائص/, c: '#7c3aed', band: 'rgba(124,58,237,.055)', head: 'rgba(124,58,237,.13)' },
-        { k: /المعوقات|التحديات/, c: '#dc2626', band: 'rgba(220,38,38,.05)', head: 'rgba(220,38,38,.12)' }
-      ];
-      const drAccent = h => { for (let i = 0; i < DR_ACCENTS.length; i++) { if (DR_ACCENTS[i].k.test(h || '')) return DR_ACCENTS[i]; } return null; };
-      let n = 0;
-      const body = secs.map(x => {
-        const idx = x.h ? n++ : -1;
-        const ac = x.h ? drAccent(x.h) : null;
-        const secStyle = ac ? ' style="background:' + ac.band + ';border-right:4px solid ' + ac.c + ';border-radius:12px;padding:10px 12px;margin:10px 0"' : '';
-        const hStyle = ac ? ' style="background:' + ac.head + ';color:' + ac.c + ';border-radius:9px;padding:6px 10px;margin:0 0 6px"' : '';
-        const nStyle = ac ? ' style="background:' + ac.c + ';color:#fff"' : '';
-        return '<section class="drsec"' + (idx >= 0 ? ' id="drsec-' + li + '-' + idx + '"' : '') + secStyle + '>' +
-          (x.h ? '<h3 class="drh"' + hStyle + '><span class="drn"' + nStyle + '>' + ar(idx + 1) + '</span>' + esc(x.h) + '</h3>' : '') +
-          x.ps.map(t => '<p>' + bold(t) + '</p>').join('') + '</section>';
-      }).join('');
-      return '<div class="drwrap">' + head + toc + '<div class="card drbody">' + body + '</div></div>';
-    }).join('');
-  };
-  V.bindDoctor = function () {
-    document.querySelectorAll('.drjump').forEach(b => b.addEventListener('click', () => {
-      const el = document.getElementById(b.dataset.target || ('drsec-' + b.dataset.sec));
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }));
-  };
-
   V.chapter = async function (id, tab) {
     let rc = await DB.resolveChapter(id).catch(() => null);
     let sid = rc ? rc.subjectId : id.replace(/-\d+$/, '');
     let ch = rc ? rc.chapter : null;
     let chs = await DB.chapters(sid).catch(() => []);
-    if (DB.chapterBody) chs = await DB.chapterBody(sid).catch(() => chs);
     if (!ch) ch = chs.find(c => c.id === id);
-    else ch = chs.find(c => c.id === id) || ch;
     const s = S.subjects.find(x => x.id === sid);
-    /* أوفلاين وفصل ما اتفتحش قبل كده: نقولها بصراحة بدل ما نقول الفصل مش موجود */
-    if ((typeof navigator !== 'undefined' && navigator.onLine === false) && (!ch || ch.explain === undefined || !chs.length)) {
-      return '<div class="page nonav" style="display:flex;align-items:center;justify-content:center;min-height:70vh"><div style="text-align:center;padding:0 18px;max-width:420px">' +
-        '<h2 style="font-size:19px">الفصل ده محتاج نت أول مرة</h2>' +
-        '<div class="small muted" style="margin:8px 0 18px;line-height:1.9">انت أوفلاين ومحتوى الفصل ده مش متخزن على جهازك. افتحه مرة واحدة وأنت متصل، وبعد كده هيفتح من غير نت.</div>' +
-        '<a class="btn btn-primary" href="#/subjects">المواد كلها</a></div></div>';
-    }
     if (!ch) { S.quiz = null; S.reader = null; return goneScreen('chapter'); }
     const idx = chs.findIndex(c => c.id === id);
     const prev = chs[idx - 1], next = chs[idx + 1];
-    const qs = window.EdaraLiveQ(await DB.questions(id));
+    const qs = await DB.questions(id);
     const note = await DB.chapterNote(id).catch(() => null);
     const hlSet = new Set((note && note.highlights) || []);
     const best = U.bestAttemptByChapter();
@@ -671,8 +449,6 @@
       const flagged = qs.filter(q => S.flags.has(q.id));
       if (flagged.length) body += '<div class="card" style="margin-top:12px"><h3 style="margin-bottom:8px">أسئلة علّمتها للرجوع</h3>' +
         flagged.map(q => '<div class="lrow" style="padding:10px 0"><span class="ic" style="width:30px;height:30px;border-radius:9px">' + I.flag + '</span><div class="tx"><div class="a" style="font-size:13px;font-weight:600">' + esc(q.prompt).slice(0, 90) + '</div></div></div>').join('') + '</div>';
-    } else if (tab === 'doctor') {
-      body = await V.doctorTab(ch);
     } else {
       body = V.notesCard(id, note);
     }
@@ -684,7 +460,6 @@
       '<div class="tabs"><button data-tab="explain" class="' + (tab === 'explain' ? 'on' : '') + '">الشرح</button>' +
       '<button data-tab="points" class="' + (tab === 'points' ? 'on' : '') + '">أهم النقاط</button>' +
       '<button data-tab="questions" class="' + (tab === 'questions' ? 'on' : '') + '">أسئلة الفصل</button>' +
-      ((window.EdaraDoctorFlag && window.EdaraDoctorFlag()) ? '<button data-tab="doctor" class="' + (tab === 'doctor' ? 'on' : '') + '">شرح الدكتور</button>' : '') +
       '<button data-tab="notes" class="' + (tab === 'notes' ? 'on' : '') + '">ملاحظاتي</button></div>' +
       '<div style="margin-top:14px">' + body + '</div>' +
       '<div class="card tight" style="margin-top:12px"><div class="row between"><b style="font-size:13.5px">تقدمك في الفصل ده</b><b style="color:#4f46e5">' + pct(p) + '</b></div>' +
@@ -712,40 +487,6 @@
   V.stopTimer = function () { if (timerId) { clearInterval(timerId); timerId = null; } };
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function letters(i) { return ['أ', 'ب', 'ج', 'د', 'هـ'][i] || ar(i + 1); }
-  /* ترتيب الاختيارات: عشوائي لكل سؤال وثابت جوه المحاولة الواحدة.
-     بنولّد seed للمحاولة مرة واحدة، وترتيب كل سؤال بيتحسب من (seed المحاولة + id السؤال)
-     وقت العرض نفسه — مفيش ترتيب محفوظ في القاعدة بيتعرض خالص.
-     كده لو رجع لنفس السؤال في نفس المحاولة يلاقي نفس الترتيب، وفي محاولة جديدة يلاقي ترتيب تاني.
-     الإجابة الصح متخزنة في القاعدة بالـ index الأصلي، فالتصحيح والمحاولات القديمة مايتأثروش. */
-  function hashSeed(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return h >>> 0;
-  }
-  function rngFrom(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a = (a + 0x6D2B79F5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function optionsOrder(item, seed) {
-    const n = ((item && item.options) || []).length;
-    const idx = [];
-    for (let k = 0; k < n; k++) idx.push(k);
-    if (n < 2) return idx;
-    const rand = rngFrom(hashSeed(String(seed == null ? 'x' : seed) + '|' + ((item && item.id) || '') + '|' + n));
-    for (let i = n - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
-    }
-    return idx;
-  }
-  function newSeed() { return Math.random().toString(36).slice(2) + '-' + Date.now().toString(36); }
-
 
   function feedback(item, ans, kind) {
     const answered = ans !== null && ans !== undefined && ans !== '';
@@ -758,35 +499,19 @@
 
   V.startQuiz = async function (kind, id) {
     let qs, subjectId, chapterId = null, limitSec = 0;
-    const LV = window.EdaraLevels;
-    let mix = null;
-    const seed = newSeed();
     if (kind === 'chapter') {
       chapterId = id;
       const rc = await DB.resolveChapter(id).catch(() => null);
       subjectId = rc ? rc.subjectId : id.replace(/-\d+$/, '');
-      /* أسئلة الفصل بترتيب عشوائي كل مرة، مش بنفس الترتيب المحفوظ */
-      qs = shuffle(window.EdaraLiveQ(await DB.questions(id)));
+      qs = await DB.questions(id);
     } else {
       subjectId = id;
       const s = S.subjects.find(x => x.id === id) || {};
-      mix = s.exam_mix || (window.EDARA_CONFIG || {}).examMix || null;
-      qs = LV.pick(window.EdaraLiveQ(await DB.subjectQuestions(id)), mix);
-      limitSec = (s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) * 60;
+      qs = shuffle(await DB.subjectQuestions(id)).slice(0, s.exam_questions || 40);
+      limitSec = (s.exam_minutes || 60) * 60;
     }
-    if (!qs.length) {
-      /* أوفلاين والأسئلة مش متخزنة: نقول السبب الحقيقي بدل «مفيش أسئلة» */
-      const off = (window.Edara && window.Edara.offline) ? window.Edara.offline() : (navigator.onLine === false);
-      if (off) {
-        U.toast('الامتحان ده محتاج نت أول مرة — افتحه مرة واحدة وأنت متصل، وبعد كده هيشتغل من غير نت');
-        location.hash = '#/exams';
-        return;
-      }
-      U.toast('مفيش أسئلة في الجزء ده لسه');
-      location.hash = kind === 'chapter' ? '#/chapter/' + id : '#/subject/' + id;
-      return;
-    }
-    S.quiz = { kind, subjectId, chapterId, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec, mix, seed };
+    if (!qs.length) { U.toast('مفيش أسئلة في الجزء ده لسه'); location.hash = kind === 'chapter' ? '#/chapter/' + id : '#/subject/' + id; return; }
+    S.quiz = { kind, subjectId, chapterId, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec };
     location.hash = kind === 'chapter' ? '#/quiz/' + id : '#/exam/' + id;
   };
 
@@ -798,11 +523,8 @@
     const ans = q.answers[i];
     let input = '';
     if (item.type === 'mcq') {
-      const opts = item.options || [];
-      /* العرض بالترتيب المخلوط (مشتق من seed المحاولة + id السؤال)، و data-opt بيرجع للـ index الأصلي */
-      const order = optionsOrder(item, q.seed);
-      input = order.map((orig, k) =>
-        '<button class="opt ' + (ans === orig ? 'on' : '') + '" data-opt="' + orig + '"><span class="lt">' + letters(k) + '</span><span>' + esc(opts[orig]) + '</span></button>').join('');
+      input = (item.options || []).map((o, k) =>
+        '<button class="opt ' + (ans === k ? 'on' : '') + '" data-opt="' + k + '"><span class="lt">' + letters(k) + '</span><span>' + esc(o) + '</span></button>').join('');
     } else if (item.type === 'tf') {
       input = '<div class="tf"><button data-tf="true" class="' + (ans === true ? 'on' : '') + '">' + I.check + ' صح</button>' +
         '<button data-tf="false" class="' + (ans === false ? 'on err' : '') + '">' + I.x + ' خطأ</button></div>';
@@ -815,7 +537,7 @@
       '<div class="topbar"><span class="chip amber" id="quizTimer">' + I.clock + ' ' + U.mmss(q.limitSec ? Math.max(0, q.limitSec - (Date.now() - q.startedAt) / 1000) : (Date.now() - q.startedAt) / 1000) + '</span>' +
       '<b style="font-size:16px">' + (q.kind === 'exam' ? 'امتحان ' + esc(subjName) : 'أسئلة الفصل') + '</b>' +
       '<button class="iconbtn ghost" id="quizExit">' + I.x + '</button></div>' +
-      '<div class="pad"><div class="row between small"><span class="chip gray">سؤال ' + ar(i + 1) + ' من ' + ar(q.qs.length) + '</span><b style="color:#4f46e5">' + pct(((i + 1) / q.qs.length) * 100) + '</b></div>' +
+      '<div class="pad"><div class="row between small"><span class="muted">سؤال ' + ar(i + 1) + ' من ' + ar(q.qs.length) + '</span><b style="color:#4f46e5">' + pct(((i + 1) / q.qs.length) * 100) + '</b></div>' +
       '<div class="bar" style="margin:8px 0 16px"><i style="width:' + (((i + 1) / q.qs.length) * 100) + '%"></i></div>' +
       '<div class="row between" style="margin-bottom:12px"><span class="small muted">' + ar(item.points || 1) + ' ' + ((item.points || 1) > 2 ? 'درجات' : (item.points || 1) > 1 ? 'درجتين' : 'درجة') + '</span><span class="chip">' + typeName + '</span></div>' +
       '<h2 style="font-size:17px;line-height:1.8;margin-bottom:16px">' + esc(item.prompt) + '</h2>' + input +
@@ -884,7 +606,7 @@
     const duration = Math.round((Date.now() - q.startedAt) / 1000);
     const row = {
       subject_id: q.subjectId, chapter_id: q.chapterId, kind: q.kind, score, total,
-      breakdown: bd, answers: q.qs.map((x, i) => ({ q: x.id, a: q.answers[i], ok: x.type === 'essay' ? null : q.answers[i] === x.answer, lv: (window.EdaraLevels ? window.EdaraLevels.of(x) : 'medium') })),
+      breakdown: bd, answers: q.qs.map((x, i) => ({ q: x.id, a: q.answers[i], ok: x.type === 'essay' ? null : q.answers[i] === x.answer })),
       duration_seconds: duration
     };
     try {
@@ -922,7 +644,6 @@
     const p = sc.p;
     const pending = sc.graded ? 0 : sc.essayP;
     const passed = p >= 60;
-    const wrongN = (a.answers || []).filter(x => x && x.ok === false).length;
     const prev = S.attempts.filter(x => x.id !== a.id && x.chapter_id === a.chapter_id && new Date(x.created_at) < new Date(a.created_at))[0];
     const prevP = prev ? U.attemptScore(prev).p : 0;
     const rows = [['mcq', 'اختيار من متعدد'], ['tf', 'صح أو خطأ'], ['essay', 'أسئلة مقالية']].filter(k => bd[k[0]]).map(([k, t]) => {
@@ -932,14 +653,8 @@
       const got = k === 'essay' ? Math.round((bd.essay_earned || 0) * 10) / 10 : x.c;
       return '<div class="lrow"><span class="ic" style="width:26px;height:26px;border-radius:8px">' + (shown ? I.check : '…') + '</span>' +
         '<div class="tx"><div class="a">' + t + '</div></div>' +
-        '<span class="small" style="font-weight:800;color:' + (shown ? '#0b7a58' : '#b06a00') + '">' + (shown ? ar(got) + ' من ' + ar(x.p) : 'قيد التصحيح') + '</span></div>';
+        '<span class="small" style="font-weight:800;color:' + (shown ? '#0b7a58' : '#b06a00') + '">' + (shown ? ar(got) + ' / ' + ar(x.p) : 'قيد التصحيح') + '</span></div>';
     }).join('');
-    const LV = window.EdaraLevels;
-    const lvMix = (LV && a.answers && a.answers.some(x => x && x.lv)) ? LV.mixOf(a.answers) : null;
-    const lvCard = lvMix ? '<div class="card" style="margin-top:12px"><div class="row between" style="margin-bottom:10px"><b>الدرجة على المستويات</b><span class="small muted">سهل · متوسط · صعب</span></div>' +
-      LV.ORDER.filter(l => lvMix[l].n).map(l => '<div class="lrow" style="padding:8px 0"><span class="ic" style="width:28px;height:28px;border-radius:9px;font-size:12px">' + ar(LV.ORDER.indexOf(l) + 1) + '</span>' +
-        '<div class="tx"><div class="a">' + LV.AR[l] + '</div><div class="b">' + ar(lvMix[l].n) + ' سؤال</div></div>' +
-        '<span class="chip ' + LV.COLOR[l] + '">' + ar(lvMix[l].c) + ' من ' + ar(lvMix[l].n) + '</span></div>').join('') + '</div>' : '';
     return '<div class="page nonav" style="padding-bottom:100px">' +
       '<div class="topbar"><a class="iconbtn ghost" href="#/progress"></a><b style="font-size:16px">نتيجة الاختبار</b><a class="iconbtn ghost" href="' + (a.chapter_id ? '#/chapter/' + a.chapter_id : '#/subject/' + a.subject_id) + '">' + I.x + '</a></div>' +
       '<div class="pad center"><div class="chip ' + (passed ? 'green' : 'amber') + '">' + (passed ? 'مبروك، نجحت' : 'لسه محتاج مراجعة') + '</div>' +
@@ -947,7 +662,7 @@
       '<div class="small muted">' + ar(sc.earned) + ' من ' + ar(sc.denom) + '</div>' +
       '<h2 style="margin-top:14px">' + esc(subj.name) + (ch ? ' — ' + esc(ch.title.replace(/^الفصل [^:]+:\s*/, '')) : ' — امتحان المادة') + '</h2>' +
       '<div class="small muted" style="margin-top:4px">' + ar(a.answers ? a.answers.length : 0) + ' سؤال · ' + ar(Math.floor(a.duration_seconds / 60)) + ' دقيقة و' + ar(a.duration_seconds % 60) + ' ثانية</div>' +
-      '<div class="rows" style="margin-top:18px;text-align:right">' + rows + '</div>' + lvCard +
+      '<div class="rows" style="margin-top:18px;text-align:right">' + rows + '</div>' +
       (pending ? '<div class="callout amber" style="margin-top:12px;text-align:right"><div class="h">أسئلة مقالية قيد التصحيح</div>' + ar(pending) + ' درجة من الأسئلة المقالية بتتصحح يدوي، مش داخلة في النسبة.</div>' : '') +
       '<div class="callout amber" style="margin-top:12px;text-align:right"><div class="h"> نصيحة للمرة الجاية</div>' +
       (p >= 60 ? 'راجع أهم النقاط في الفصل قبل الامتحان الكامل، وخد وقتك في الأسئلة المقالية.' : 'ارجع لشرح الفصل وأهم النقاط، وبعدين أعد الأسئلة.') + '</div>' +
@@ -956,10 +671,7 @@
         '<div class="small muted" style="margin:10px 0 4px">المحاولة الحالية — ' + pct(p) + '</div><div class="bar"><i style="width:' + p + '%"></i></div></div>' : '') +
       '</div>' +
       '<div class="actionbar"><a class="btn btn-primary" href="' + (a.chapter_id ? '#/quiz/' + a.chapter_id : '#/exam/' + a.subject_id) + '">أعد الاختبار</a>' +
-      (wrongN
-        ? '<a class="btn btn-outline" href="#/review/' + a.id + '/wrong">راجع أخطائي (' + ar(wrongN) + ')</a>'
-        : '<a class="btn btn-outline" href="#/review/' + a.id + '">راجع إجاباتك</a>') + '</div>' +
-      (wrongN ? '<div class="pad" style="padding-top:0"><a class="btn btn-ghost" href="#/review/' + a.id + '">راجع كل الإجابات</a></div>' : '') +
+      '<a class="btn btn-outline" href="#/review/' + a.id + '">راجع إجاباتك</a></div>' +
       (bd.essay && (bd.essay.n || 0) > 0 ? '<div class="pad" style="padding-top:0"><a class="btn btn-ghost" href="#/rate/' + a.id + '">قيّم إجابتك المقالية</a></div>' : '') +
       '</div>';
   };
@@ -1112,30 +824,11 @@
     const best = U.bestAttemptByChapter();
     const per = {}; let doneAll = 0, totalAll = 0, sum = 0, n = 0;
     const rows = [];
-    /* متوسط الدرجة لكل مادة + أضعف مادة (اللي عندها محاولات) */
-    const sc = {};
-    S.attempts.forEach(a => {
-      const b = a.breakdown || {}; const o = (b.mcq ? b.mcq.p : 0) + (b.tf ? b.tf.p : 0);
-      if (!o) return;
-      const p = Math.round((a.score / o) * 100);
-      const cur = sc[a.subject_id] || (sc[a.subject_id] = { sum: 0, n: 0 });
-      cur.sum += p; cur.n++;
-    });
-    let weakest = null;
-    S.subjects.forEach(s => {
-      const c = sc[s.id]; if (!c || !c.n) return;
-      const avgS = Math.round(c.sum / c.n);
-      if (!weakest || avgS < weakest.avg) weakest = { s, avg: avgS, n: c.n };
-    });
     for (const s of S.subjects) {
       const chs = await DB.chapters(s.id);
       const st = U.subjectStats(s.id, chs, best);
       per[s.id] = st.pct; doneAll += st.done; totalAll += st.total; sum += st.pct; n++;
-      const cs = sc[s.id];
-      const avgS = cs && cs.n ? Math.round(cs.sum / cs.n) : null;
-      rows.push('<div style="margin-bottom:14px"><div class="row between small" style="margin-bottom:6px"><span style="font-weight:700">' + esc(s.name) + '</span>' +
-        '<span class="row" style="gap:8px">' + (avgS === null ? '<span class="chip gray">لسه مفيش امتحان</span>' : '<span class="chip ' + (avgS >= 60 ? 'green' : 'amber') + '">متوسطك ' + pct(avgS) + '</span>') +
-        '<b style="color:#4f46e5">' + pct(st.pct) + '</b></span></div><div class="bar"><i style="width:' + st.pct + '%"></i></div></div>');
+      rows.push('<div style="margin-bottom:14px"><div class="row between small" style="margin-bottom:6px"><span style="font-weight:700">' + esc(s.name) + '</span><b style="color:#4f46e5">' + pct(st.pct) + '</b></div><div class="bar"><i style="width:' + st.pct + '%"></i></div></div>');
     }
     const dp = U.diplomaPct(per);
     const solved = S.attempts.reduce((a, x) => a + (x.answers ? x.answers.length : 0), 0);
@@ -1163,10 +856,6 @@
       '<div class="tile"><div class="n">' + ar(solved) + '</div><div class="l">سؤال محلول</div></div>' +
       '<div class="tile"><div class="n">' + ar(S.subjects.length) + '</div><div class="l">مواد مسجلة</div></div>' +
       '<div class="tile"><div class="n">' + pct(avg) + '</div><div class="l">متوسط الدرجات</div></div></div>' +
-      (weakest ? '<div class="card rise" style="margin-top:14px;text-align:right"><div class="row between"><b>أضعف مادة عندك</b><span class="chip amber">' + pct(weakest.avg) + '</span></div>' +
-        '<div class="small muted" style="margin:8px 0 12px">' + esc(weakest.s.name) + ' — متوسط ' + pct(weakest.avg) + ' في ' + ar(weakest.n) + ' محاولة. ابدأ بفصولها وذاكر أهم النقاط.</div>' +
-        '<a class="btn btn-primary btn-sm" href="#/subject/' + weakest.s.id + '">افتح المادة</a></div>'
-        : '<div class="card" style="margin-top:14px;text-align:right"><div class="small muted">لسه مفيش امتحانات كفاية عشان نحدد أضعف مادة. خلّص أول امتحان.</div></div>') +
       '<div class="section-title"><h2>التقدم في كل مادة</h2></div><div class="card">' + rows.join('') + '</div>' +
       '<div class="section-title"><h2>آخر نشاط</h2></div>' +
       (recent ? '<div class="rows">' + recent + '</div>' : '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.layers + '</div>لسه مفيش نشاط، ابدأ أول فصل.</div></div>') +
@@ -1176,14 +865,10 @@
   /* ---------------- الاختبارات ---------------- */
   V.exams = async function () {
     let html = '<div class="page"><div class="topbar"><div><div class="hi small muted">اختبر نفسك</div><h2>الاختبارات</h2></div></div><div class="pad">';
-    /* الأسئلة المعلّمة بس — من غير ما نسحب بنك الأسئلة كله */
     const flaggedQs = [];
-    if (S.flags && S.flags.size) {
-      const ids = Array.from(S.flags).slice(0, 60);
-      const rows = await DB.questionsByIds(ids).catch(() => []);
-      const byCh = {};
-      (await DB.chaptersForIds ? [] : []).forEach(() => { });
-      rows.forEach(q => { flaggedQs.push({ q, s: S.subjects.find(x => x.id === q.subject_id) || { name: '' } }); });
+    for (const s of S.subjects) {
+      const qs = await DB.subjectQuestions(s.id);
+      for (const q of qs) if (S.flags.has(q.id)) flaggedQs.push({ q, s });
     }
     if (flaggedQs.length) {
       html += '<div class="card rise"><div class="row between"><h3>أسئلة علّمتها للرجوع</h3><span class="chip amber">' + ar(flaggedQs.length) + '</span></div>' +
@@ -1199,27 +884,11 @@
       '<a class="btn btn-primary btn-sm" href="#/retry">افتح</a></div></div>' +
       '<div class="section-title"><h2>امتحان كامل لكل مادة</h2></div>';
     for (const [i, s] of S.subjects.entries()) {
-      const off = (typeof navigator !== 'undefined' && navigator.onLine === false);
-      /* الشاشة دي محتاجة أعداد بس — مش بنك الأسئلة كله */
-      const cnt = await DB.subjectLevelCounts(s.id);
-      const want = s.exam_mix || { easy: 12, medium: 16, hard: 12 };
-      let mx = { easy: Math.min(cnt.easy, want.easy), medium: Math.min(cnt.medium, want.medium), hard: Math.min(cnt.hard, want.hard) };
-      let mxTotal = mx.easy + mx.medium + mx.hard;
-      /* بنحفظ أعداد الأسئلة لكل مادة، عشان شاشة الاختبارات أوفلاين تعرض نفس التوزيع مش صفر */
-      try {
-        if (cnt.total) {
-          localStorage.setItem('edara_qc_' + s.id, JSON.stringify({ easy: mx.easy, medium: mx.medium, hard: mx.hard }));
-        } else if (off) {
-          const raw = localStorage.getItem('edara_qc_' + s.id);
-          if (raw) { const c = JSON.parse(raw); if (c && typeof c.easy === 'number') { mx = c; mxTotal = c.easy + c.medium + c.hard; } }
-        }
-      } catch (e) { }
+      const qs = await DB.subjectQuestions(s.id);
       html += '<div class="exam card rise d' + Math.min(6, i + 1) + '" style="margin-bottom:12px"><div class="row between"><div><div style="font-weight:800">' + esc(s.name) + '</div>' +
-        '<div class="small muted">' + esc(s.doctor) + '</div></div><span class="chip">' + ar(mxTotal) + ' سؤال</span></div>' +
-        '<div class="row small muted" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip green">' + ar(mx.easy) + ' سهل</span><span class="chip blue">' + ar(mx.medium) + ' متوسط</span><span class="chip amber">' + ar(mx.hard) + ' صعب</span></div>' +
-        '<div class="row between small muted" style="margin-top:8px"><span>' + I.clock + ' ' + ar(s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) + ' دقيقة</span>' +
-        (cnt.total ? '<a class="btn btn-primary btn-sm" href="#/exam/' + s.id + '">ابدأ الامتحان</a>'
-          : '<span class="chip gray">' + (off ? 'محتاجة نت أول مرة' : 'الأسئلة لسه') + '</span>') + '</div></div>';
+        '<div class="small muted">' + esc(s.doctor) + '</div></div><span class="chip">' + ar(Math.min(qs.length, s.exam_questions || 40)) + ' سؤال</span></div>' +
+        '<div class="row between small muted" style="margin-top:8px"><span>' + I.clock + ' ' + ar(s.exam_minutes || 60) + ' دقيقة</span>' +
+        (qs.length ? '<a class="btn btn-primary btn-sm" href="#/exam/' + s.id + '">ابدأ الامتحان</a>' : '<span class="chip gray">الأسئلة لسه</span>') + '</div></div>';
     }
     html += '</div>' + V.nav('#/exams') + '</div>';
     return html;
@@ -1276,32 +945,56 @@
   let idxCache = null;
 
   /* ---------------- البحث ---------------- */
+  const fold = s => String(s || '').toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىئ]/g, 'ي').replace(/ؤ/g, 'و');
+  async function buildResults(q) {
+    q = String(q || '').trim();
+    if (q.length < 2) return '';
+    if (!idxCache) idxCache = await DB.searchIndex();
+    const needle = fold(q);
+    const hits = idxCache.filter(x => fold(x.title + ' ' + (x.text || '')).includes(needle)).slice(0, 40);
+    if (!hits.length) return '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.search + '</div>مفيش نتايج لـ «' + esc(q) + '»</div></div>';
+    return '<div class="rows">' + hits.map(h => {
+      const t = String(h.text || '');
+      const pos = fold(t).indexOf(needle);
+      const snip = pos >= 0 ? t.slice(Math.max(0, pos - 40), pos + 80) : t.slice(0, 90);
+      return '<a class="lrow" href="' + h.href + '"><span class="ic">' + ({ subject: I.layers, chapter: I.book, point: I.edit, question: '؟' }[h.kind] || I.book) + '</span>' +
+        '<div class="tx"><div class="a" style="font-size:13.5px">' + esc(h.title).slice(0, 90) + '</div>' +
+        '<div class="b">' + esc(h.subjectName) + (snip ? ' — ' + esc(snip) + '…' : '') + '</div></div><span class="chev">' + I.chev + '</span></a>';
+    }).join('') + '</div>';
+  }
   V.search = async function (q) {
     q = decodeURIComponent(q || '');
-    let results = '';
-    if (q.trim().length >= 2) {
-      if (!idxCache) idxCache = await DB.searchIndex();
-      const needle = q.trim().toLowerCase();
-      const hits = idxCache.filter(x => (x.title + ' ' + (x.text || '')).toLowerCase().includes(needle)).slice(0, 40);
-      results = hits.length ? '<div class="rows">' + hits.map(h => {
-        const t = String(h.text || '');
-        const pos = t.toLowerCase().indexOf(needle);
-        const snip = pos >= 0 ? t.slice(Math.max(0, pos - 40), pos + 80) : t.slice(0, 90);
-        return '<a class="lrow" href="' + h.href + '"><span class="ic">' + ({ subject: I.layers, chapter: I.book, point: I.edit, question: '؟' }[h.kind] || I.book) + '</span>' +
-          '<div class="tx"><div class="a" style="font-size:13.5px">' + esc(h.title).slice(0, 90) + '</div>' +
-          '<div class="b">' + esc(h.subjectName) + (snip ? ' — ' + esc(snip) + '…' : '') + '</div></div><span class="chev">' + I.chev + '</span></a>';
-      }).join('') + '</div>' : '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.search + '</div>مفيش نتايج لـ «' + esc(q) + '»</div></div>';
-    }
+    const results = await buildResults(q);
     return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/">' + I.chev + '</a><b style="font-size:16px">بحث في المنهج</b><span style="width:40px"></span></div>' +
       '<div class="pad"><form id="searchForm" class="field" style="flex-direction:row;align-items:center;gap:8px"><span class="muted">' + I.search + '</span>' +
       '<input id="searchIn" placeholder="اكتب كلمة أو اسم نظرية…" value="' + esc(q) + '" style="font-weight:600"></form>' +
-      '<div class="small muted" style="margin:-4px 0 12px">بيدور في أسماء المواد والفصول والشرح وأهم النقاط والأسئلة.</div>' +
-      results + '</div></div>';
+      '<div class="small muted" style="margin:-4px 0 12px">بيدور لوحده وإنت بتكتب في أسماء المواد والفصول والشرح وأهم النقاط والأسئلة.</div>' +
+      '<div id="searchResults">' + results + '</div></div></div>';
   };
   V.bindSearch = function () {
     const f = document.getElementById('searchForm'), inp = document.getElementById('searchIn');
-    if (!f) return;
+    if (!f || !inp) return;
     f.addEventListener('submit', e => { e.preventDefault(); location.hash = '#/search/' + encodeURIComponent(inp.value.trim()); });
+    let timer = null, seq = 0;
+    inp.addEventListener('input', () => {
+      clearTimeout(timer);
+      const val = inp.value;
+      timer = setTimeout(async () => {
+        const box = document.getElementById('searchResults');
+        if (!box || document.getElementById('searchIn') !== inp) return;
+        const my = ++seq;
+        const busy = val.trim().length >= 2;
+        box.innerHTML = busy ? '<div class="card"><div class="empty" style="padding:18px 8px">بيدور…</div></div>' : '';
+        const html = await buildResults(val);
+        if (my !== seq) return;
+        const live = document.getElementById('searchResults');
+        if (!live || document.getElementById('searchIn') !== inp) return;
+        live.innerHTML = html;
+        if (busy) { try { history.replaceState(null, '', '#/search/' + encodeURIComponent(val.trim())); } catch (e) { } }
+      }, 350);
+    });
     setTimeout(() => inp && inp.focus(), 50);
   };
 
@@ -1318,7 +1011,7 @@
           '<div class="tx"><div class="a">' + esc(c.title) + '</div><div class="b">' + ar((c.points || []).length) + ' كارت</div></div><span class="chev">' + I.chev + '</span></a>').join('') + '</div>'
           : '<div class="card"><div class="empty">مفيش فصول</div></div>') + '</div></div>';
     }
-    const chs = await (DB.chapterBody ? DB.chapterBody(subjectId) : DB.chapters(subjectId));
+    const chs = await DB.chapters(subjectId);
     const ch = chs.find(c => c.id === chapterId);
     if (!ch) { S.quiz = null; S.reader = null; return V.goneScreen('chapter'); }
     const pts = ch.points || [];
@@ -1382,59 +1075,32 @@
       const qs = all.filter(q => dueIds.has(q.id));
       if (!qs.length) return U.toast('مفيش أسئلة مستحقة');
       const rc2 = await DB.resolveChapter(cid).catch(() => null);
-      S.quiz = { kind: 'retry', subjectId: rc2 ? rc2.subjectId : cid.replace(/-\d+$/, ''), chapterId: cid, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec: 0, seed: newSeed() };
+      S.quiz = { kind: 'retry', subjectId: rc2 ? rc2.subjectId : cid.replace(/-\d+$/, ''), chapterId: cid, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec: 0 };
       location.hash = '#/quiz/' + cid;
     }));
   };
 
   /* ---------------- مراجعة إجابات محاولة ---------------- */
-  V.review = async function (id, onlyWrong) {
+  V.review = async function (id) {
     const a = S.attempts.find(x => x.id === id) || await DB.attempt(id);
     if (!a) return '<div class="page nonav"><div class="empty">المحاولة مش موجودة</div></div>';
     const qs = a.chapter_id ? await DB.questions(a.chapter_id) : await DB.subjectQuestions(a.subject_id);
     const byId = {}; qs.forEach(q => byId[q.id] = q);
-    const all = (a.answers || []);
-    const wrongN = all.filter(x => x && x.ok === false).length;
-    const chs = a.chapter_id ? [] : await DB.chapters(a.subject_id);
-    const chTitle = {}; (chs || []).forEach(c => chTitle[c.id] = c.title.replace(/^الفصل [^:]+:\s*/, ''));
-    const list = onlyWrong ? all.map((ans, i) => ({ ans, i })).filter(x => x.ans && x.ans.ok === false) : all.map((ans, i) => ({ ans, i }));
-    let lastCh = null;
-    const rows = list.map(({ ans, i }) => {
+    const rows = (a.answers || []).map((ans, i) => {
       const q = byId[ans.q] || { prompt: 'سؤال', type: 'mcq', options: [] };
       const mine = ans.a;
       const ok = ans.ok;
       const mineTxt = q.type === 'mcq' ? ((q.options || [])[mine] || '—') : q.type === 'tf' ? (mine === true ? 'صح' : mine === false ? 'خطأ' : '—') : (mine || '—');
       const correct = q.type === 'mcq' ? ((q.options || [])[q.answer] || '') : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : (q.answer || '');
-      const LVr = window.EdaraLevels;
-      const lvKey = LVr ? (ans.lv || LVr.of(q)) : 'medium';
-      let head = '';
-      if (onlyWrong && !a.chapter_id) {
-        const cid = ans.ch || (q && q.chapter_id) || '';
-        if (cid !== lastCh) {
-          lastCh = cid;
-          const nWrong = list.filter(x => ((x.ans.ch || (byId[x.ans.q] || {}).chapter_id) || '') === cid).length;
-          head = '<div class="section-title" style="margin-top:6px"><h2>' + esc(chTitle[cid] || 'فصل') + '</h2></div>' +
-            '<div class="card" style="margin-bottom:12px;text-align:right"><div class="small muted" style="margin-bottom:10px">' + ar(nWrong) + ' سؤال غلط في الفصل ده</div>' +
-            '<a class="btn btn-primary btn-sm" href="#/quiz/' + cid + '">اختبرني تاني في الفصل ده</a></div>';
-        }
-      }
-      return head + '<div class="card" style="margin-bottom:10px"><div class="row between"><span class="chip gray">' + ar(i + 1) + '</span>' +
-        '<span class="row" style="gap:6px">' + (LVr ? '<span class="chip ' + LVr.COLOR[lvKey] + '">' + LVr.AR[lvKey] + '</span>' : '') +
-        '<span class="chip ' + (ok === null ? 'gray' : ok ? 'green' : 'amber') + '">' + (ok === null ? 'مقالي' : ok ? 'صح' : 'غلط') + '</span></span></div>' +
+      return '<div class="card" style="margin-bottom:10px"><div class="row between"><span class="chip gray">' + ar(i + 1) + '</span>' +
+        '<span class="chip ' + (ok === null ? 'gray' : ok ? 'green' : 'amber') + '">' + (ok === null ? 'مقالي' : ok ? 'صح' : 'غلط') + '</span></div>' +
         '<div style="font-weight:700;margin:8px 0">' + esc(q.prompt) + '</div>' +
         '<div class="small" style="color:' + (ok === false ? '#c02626' : '#0b7a58') + '">إجابتك: ' + esc(mineTxt) + '</div>' +
         (ok === false ? '<div class="small" style="color:#0b7a58">الصح: ' + esc(correct) + '</div>' : '') +
         (q.explanation ? '<div class="callout amber" style="margin-top:8px">' + esc(q.explanation) + '</div>' : '') + '</div>';
     }).join('');
-    const chapBtn = (onlyWrong && a.chapter_id)
-      ? '<div class="card" style="margin-bottom:12px;text-align:right"><div class="small muted" style="margin-bottom:10px">' + ar(wrongN) + ' سؤال غلط في الفصل ده</div>' +
-        '<a class="btn btn-primary btn-sm" href="#/quiz/' + a.chapter_id + '">اختبرني تاني في الفصل ده</a></div>' : '';
-    const empty = onlyWrong ? '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.check + '</div>مفيش أخطاء في المحاولة دي — كل الإجابات صح.</div></div>'
-      : '<div class="card"><div class="empty">مفيش إجابات محفوظة</div></div>';
-    return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/result/' + id + '">' + I.chev + '</a>' +
-      '<b style="font-size:16px">' + (onlyWrong ? 'مراجعة أخطائك' : 'مراجعة إجاباتك') + '</b><span style="width:40px"></span></div>' +
-      '<div class="pad">' + (onlyWrong && wrongN ? '<div class="small muted" style="margin:0 0 10px">' + ar(wrongN) + ' سؤال غلط من ' + ar(all.length) + '</div>' : '') +
-      chapBtn + (rows || empty) + '</div></div>';
+    return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/result/' + id + '">' + I.chev + '</a><b style="font-size:16px">مراجعة إجاباتك</b><span style="width:40px"></span></div>' +
+      '<div class="pad">' + (rows || '<div class="card"><div class="empty">مفيش إجابات محفوظة</div></div>') + '</div></div>';
   };
 
   V.share = async function (href, title) {
@@ -1734,11 +1400,7 @@
       if (a === 'subject' && b) { html = await V.subject(b); render(html); return; }
       if (a === 'plan' && b) { html = await V.plan(b); render(html); V.bindPlan(b); return; }
       if (a === 'rate' && b) { html = await V.rate(b); render(html); V.bindRate(b); return; }
-      if (a === 'chapter' && b) {
-        html = await V.chapter(b, c); render(html); bindChapter(b, c); V.bindDoctor();
-        try { const on = document.querySelector('.tabs button.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { }
-        return;
-      }
+      if (a === 'chapter' && b) { html = await V.chapter(b, c); render(html); bindChapter(b, c); return; }
       if (a === 'quiz' && b) {
         if (S.quiz && (S.quiz.kind !== 'chapter' || S.quiz.chapterId !== b)) S.quiz = null;
         if (!S.quiz) { await V.startQuiz('chapter', b); if (!S.quiz) return; }
@@ -1751,19 +1413,14 @@
       }
       if (a === 'result' && b) { html = await V.result(b); render(html); return; }
       if (a === 'progress') { html = await V.progress(); render(html); return; }
-      if (a === 'where') {
-        if (!(window.EdaraStartFlag && window.EdaraStartFlag())) { location.hash = '#/'; return; }
-        html = await V.where(b === 'biggest' ? 'biggest' : 'easiest'); render(html); return;
-      }
       if (a === 'exams') { html = await V.exams(); render(html); return; }
       if (a === 'me') { html = await V.me(); render(html); V.bindMe(); return; }
-      if (a === 'review' && b) { html = await V.review(b, c === 'wrong'); render(html); return; }
+      if (a === 'review' && b) { html = await V.review(b); render(html); return; }
       if (a === 'search') { html = await V.search(b); render(html); V.bindSearch(); return; }
       if (a === 'cards') { html = await V.cards(b, c); render(html); V.bindCards(); return; }
       if (a === 'retry') { html = await V.retry(); render(html); V.bindRetry(); return; }
       location.hash = '#/';
     } catch (e) {
-      try{ console.error('ROUTE_ERR', (e&&(e.stack||e.message))||e); }catch(_){}
       render('<div class="page nonav" style="display:flex;align-items:center;justify-content:center;min-height:80vh"><div style="text-align:center;padding:0 18px;max-width:420px"><h2 style="font-size:19px">حصلت مشكلة في الصفحة دي</h2><div class="small muted" style="margin:8px 0 18px;line-height:1.9">جرّب ترجع للرئيسية وتفتحها تاني.</div><a class="btn btn-primary" href="#/">الرئيسية</a><a class="btn btn-outline" href="#/subjects" style="margin-top:10px">المواد كلها</a></div></div>');
     }
   }
@@ -1860,17 +1517,6 @@
       try { await DB.saveChapterNote(id, note.body || '', Array.from(hl)); } catch (e) { U.toast('مش قادر أحفظ التظليل'); }
     }));
   }
-
-  /* الطالب اللي صفه اتشال من القاعدة (نداءاته بترجع 400): بنمسح جلسته من
-     الذاكرة ومن التخزين ونرجّعه لشاشة الدخول بدل ما نفضل عارضين داشبورد متخزن. */
-  U.dropStudentSession = function () {
-    try { if (DB.studentLogout) DB.studentLogout(); } catch (e) { }
-    S.user = null; S.profile = null;
-    resetUserState();
-    U.toast('الحساب ده مش موجود على السيرفر، ادخل باسمك تاني');
-    if (location.hash !== '#/start') location.hash = '#/start';
-    else { try { U.route(); } catch (e) { } }
-  };
 
   U.render = render;
   U.resetUserState = resetUserState;
