@@ -712,15 +712,39 @@
   V.stopTimer = function () { if (timerId) { clearInterval(timerId); timerId = null; } };
   function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function letters(i) { return ['أ', 'ب', 'ج', 'د', 'هـ'][i] || ar(i + 1); }
-  /* ترتيب الاختيارات بيتلخبط في كل عرض، والإجابة بتتخزن بالـ index الأصلي
-     عشان التصحيح والمحاولات والإحصائيات تفضل صح مهما كان مكان الاختيار */
-  function withOrders(qs) {
-    return (qs || []).map(function (q) {
-      if (!q || q.type !== 'mcq' || !(q.options || []).length) return q;
-      const order = shuffle(q.options.map(function (_, k) { return k; }));
-      return Object.assign({}, q, { _order: order });
-    });
+  /* ترتيب الاختيارات: عشوائي لكل سؤال وثابت جوه المحاولة الواحدة.
+     بنولّد seed للمحاولة مرة واحدة، وترتيب كل سؤال بيتحسب من (seed المحاولة + id السؤال)
+     وقت العرض نفسه — مفيش ترتيب محفوظ في القاعدة بيتعرض خالص.
+     كده لو رجع لنفس السؤال في نفس المحاولة يلاقي نفس الترتيب، وفي محاولة جديدة يلاقي ترتيب تاني.
+     الإجابة الصح متخزنة في القاعدة بالـ index الأصلي، فالتصحيح والمحاولات القديمة مايتأثروش. */
+  function hashSeed(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
   }
+  function rngFrom(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function optionsOrder(item, seed) {
+    const n = ((item && item.options) || []).length;
+    const idx = [];
+    for (let k = 0; k < n; k++) idx.push(k);
+    if (n < 2) return idx;
+    const rand = rngFrom(hashSeed(String(seed == null ? 'x' : seed) + '|' + ((item && item.id) || '') + '|' + n));
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      const t = idx[i]; idx[i] = idx[j]; idx[j] = t;
+    }
+    return idx;
+  }
+  function newSeed() { return Math.random().toString(36).slice(2) + '-' + Date.now().toString(36); }
 
 
   function feedback(item, ans, kind) {
@@ -736,17 +760,18 @@
     let qs, subjectId, chapterId = null, limitSec = 0;
     const LV = window.EdaraLevels;
     let mix = null;
+    const seed = newSeed();
     if (kind === 'chapter') {
       chapterId = id;
       const rc = await DB.resolveChapter(id).catch(() => null);
       subjectId = rc ? rc.subjectId : id.replace(/-\d+$/, '');
       /* أسئلة الفصل بترتيب عشوائي كل مرة، مش بنفس الترتيب المحفوظ */
-      qs = withOrders(shuffle(window.EdaraLiveQ(await DB.questions(id))));
+      qs = shuffle(window.EdaraLiveQ(await DB.questions(id)));
     } else {
       subjectId = id;
       const s = S.subjects.find(x => x.id === id) || {};
       mix = s.exam_mix || (window.EDARA_CONFIG || {}).examMix || null;
-      qs = withOrders(LV.pick(window.EdaraLiveQ(await DB.subjectQuestions(id)), mix));
+      qs = LV.pick(window.EdaraLiveQ(await DB.subjectQuestions(id)), mix);
       limitSec = (s.exam_minutes || (window.EDARA_CONFIG || {}).examMinutes || 75) * 60;
     }
     if (!qs.length) {
@@ -761,7 +786,7 @@
       location.hash = kind === 'chapter' ? '#/chapter/' + id : '#/subject/' + id;
       return;
     }
-    S.quiz = { kind, subjectId, chapterId, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec, mix };
+    S.quiz = { kind, subjectId, chapterId, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec, mix, seed };
     location.hash = kind === 'chapter' ? '#/quiz/' + id : '#/exam/' + id;
   };
 
@@ -774,8 +799,8 @@
     let input = '';
     if (item.type === 'mcq') {
       const opts = item.options || [];
-      /* العرض بالترتيب المخلوط، و data-opt بيرجع للـ index الأصلي */
-      const order = (item._order && item._order.length === opts.length) ? item._order : opts.map(function (_, k) { return k; });
+      /* العرض بالترتيب المخلوط (مشتق من seed المحاولة + id السؤال)، و data-opt بيرجع للـ index الأصلي */
+      const order = optionsOrder(item, q.seed);
       input = order.map((orig, k) =>
         '<button class="opt ' + (ans === orig ? 'on' : '') + '" data-opt="' + orig + '"><span class="lt">' + letters(k) + '</span><span>' + esc(opts[orig]) + '</span></button>').join('');
     } else if (item.type === 'tf') {
@@ -1354,10 +1379,10 @@
       const rows = await DB.mistakes();
       const all = await DB.questions(cid);
       const dueIds = new Set(rows.filter(r => !r.due_at || new Date(r.due_at) <= new Date()).map(r => r.question_id));
-      const qs = withOrders(all.filter(q => dueIds.has(q.id)));
+      const qs = all.filter(q => dueIds.has(q.id));
       if (!qs.length) return U.toast('مفيش أسئلة مستحقة');
       const rc2 = await DB.resolveChapter(cid).catch(() => null);
-      S.quiz = { kind: 'retry', subjectId: rc2 ? rc2.subjectId : cid.replace(/-\d+$/, ''), chapterId: cid, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec: 0 };
+      S.quiz = { kind: 'retry', subjectId: rc2 ? rc2.subjectId : cid.replace(/-\d+$/, ''), chapterId: cid, qs, answers: qs.map(() => null), flagged: new Set(), idx: 0, startedAt: Date.now(), limitSec: 0, seed: newSeed() };
       location.hash = '#/quiz/' + cid;
     }));
   };
