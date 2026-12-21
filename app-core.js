@@ -9,7 +9,7 @@ window.EDARA_CONFIG = {
   version: '١.١',
   contentVersion: '2026-12-21a',
   build: 'pilot41',
-  buildTime: '20/12 11:05',
+  buildTime: '21/12 10:50',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
