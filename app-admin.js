@@ -62,7 +62,8 @@
       DB.listStudents().catch(() => []),
       DB.allAttempts().catch(() => [])
     ]);
-    const qn = (await Promise.all(subs.map(s => DB.subjectQuestions(s.id).catch(() => [])))).reduce((n, l) => n + l.length, 0);
+    /* عدد الأسئلة النشطة بس — الصفوف المتقاعدة (active=false) مش بتتحسب */
+    const qn = (await Promise.all(subs.map(s => DB.subjectQuestions(s.id).catch(() => [])))).reduce((n, l) => n + l.filter(q => q && q.active !== false).length, 0);
     const tiles = [[subs.length, 'مواد'], [students.length, 'طالب مسجل'], [attempts.length, 'اختبار مكتمل'], [qn, 'سؤال في البنك']];
     const usersBtn = '<a class="btn btn-primary" href="#/owner/users" style="margin-top:14px;width:100%;justify-content:center">' + I.users + ' الأشخاص المسجلين</a>';
     const bell = '';
@@ -75,6 +76,7 @@
       ['#/owner/results', 'نتائج الاختبارات', I.chart],
       ['#/owner/import', 'استيراد محتوى', I.file]
     ];
+    if (window.EdaraDoctorFlag && window.EdaraDoctorFlag()) menu.splice(5, 0, ['#/owner/lectures', 'المحاضرات (شرح الدكتور)', I.edit]);
     return wrap(
       '<div class="tiles">' + tiles.map(([n, l]) => '<div class="tile"><div class="n">' + ar(n) + '</div><div class="l">' + l + '</div></div>').join('') + '</div>' +
       usersBtn +
@@ -307,17 +309,27 @@
           : '<div class="card"><div class="empty"><div class="em">' + I.layers + '</div>مفيش فصول في المادة دي</div></div>') + '</div>', 'بنك الأسئلة', '#/owner/questions');
     }
     const qs = await DB.questions(chapterId);
+    const qsAct = qs.filter(q => q && q.active !== false).length;
     const ch = chs.find(c => c.id === chapterId) || {};
-    return A.wrap('<div class="section-title"><h2>' + esc(ch.title || '') + '</h2><span class="chip">' + ar(qs.length) + ' سؤال</span></div>' +
+    const LV = window.EdaraLevels;
+    const cnt = { easy: 0, medium: 0, hard: 0 };
+    if (LV) qs.forEach(q => cnt[LV.of(q)]++);
+    return A.wrap('<div class="section-title"><h2>' + esc(ch.title || '') + '</h2><span class="chip">' + ar(qsAct) + ' سؤال نشط' + (qsAct !== qs.length ? ' من ' + ar(qs.length) : '') + '</span></div>' +
+      (qs.length && LV ? '<div class="row" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">' +
+        '<button class="chip" data-lvf="">الكل ' + ar(qs.length) + '</button>' +
+        LV.ORDER.map(l => '<button class="chip ' + LV.COLOR[l] + '" data-lvf="' + l + '">' + LV.AR[l] + ' ' + ar(cnt[l]) + '</button>').join('') + '</div>' : '') +
       (qs.length ? '<div class="rows" style="margin-bottom:12px">' + qs.map(q =>
-        '<div class="lrow"><span class="ic">' + ({ mcq: 'أ', tf: '✓', essay: '✎' }[q.type] || '؟') + '</span>' +
+        '<div class="lrow" data-lvrow="' + (LV ? LV.of(q) : 'medium') + '"><span class="ic">' + ({ mcq: 'أ', tf: '✓', essay: '✎' }[q.type] || '؟') + '</span>' +
         '<div class="tx"><div class="a" style="font-size:13px">' + esc(q.prompt).slice(0, 70) + '</div>' +
-        '<div class="b">' + ({ mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', essay: 'مقالي' }[q.type]) + ' · ' + ar(q.points) + ' درجة</div></div>' +
+        '<div class="b">' + ({ mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', essay: 'مقالي' }[q.type]) + ' · ' + ar(q.points) + ' درجة' +
+        (q.active === false ? ' · <span class="chip gray" style="font-size:10.5px;padding:1px 7px">موقوف</span>' : '') +
+        (LV ? ' · <span class="chip ' + LV.COLOR[LV.of(q)] + '" style="font-size:10.5px;padding:1px 7px">' + LV.AR[LV.of(q)] + '</span>' : '') + '</div></div>' +
         '<button class="btn btn-outline btn-sm" data-editq="' + q.id + '">تعديل</button>' +
         '<button class="btn btn-danger btn-sm" data-delq="' + q.id + '">حذف</button></div>').join('') + '</div>' : '') +
       '<div class="card" id="qCard"><h3 style="margin-bottom:10px" id="qTitle">إضافة سؤال</h3><form id="qForm">' +
       '<input type="hidden" name="qid">' +
       '<div class="field"><label>نوع السؤال</label><select name="type"><option value="mcq">اختيار من متعدد</option><option value="tf">صح أو خطأ</option><option value="essay">مقالي</option></select></div>' +
+      '<div class="field"><label>مستوى الصعوبة</label><select name="level"><option value="easy">سهل</option><option value="medium" selected>متوسط</option><option value="hard">صعب</option></select></div>' +
       '<div class="field"><label>نص السؤال</label><textarea name="prompt" style="min-height:70px"></textarea></div>' +
       '<div class="field"><label>الاختيارات (كل اختيار في سطر) — للاختيار من متعدد بس</label><textarea name="options" style="min-height:70px"></textarea></div>' +
       '<div class="field"><label>الإجابة الصحيحة</label><input name="answer" placeholder="رقم الاختيار الصح (1) أو صح/خطأ أو إجابة نموذجية"></div>' +
@@ -330,6 +342,11 @@
   };
 
   A.bindQuestions = function (subjectId, chapterId) {
+    U.root.querySelectorAll('[data-lvf]').forEach(b => b.addEventListener('click', () => {
+      const want = b.dataset.lvf;
+      U.root.querySelectorAll('[data-lvf]').forEach(x => x.classList.toggle('on', x === b));
+      U.root.querySelectorAll('[data-lvrow]').forEach(r => { r.style.display = (!want || r.dataset.lvrow === want) ? '' : 'none'; });
+    }));
     U.root.querySelectorAll('[data-delq]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm('حذف السؤال؟')) return;
       try { await DB.deleteQuestion(b.dataset.delq); U.route(); } catch (e) { U.toast(e.message); }
@@ -339,6 +356,7 @@
     const resetForm = () => {
       if (!f) return;
       f.qid.value = ''; f.prompt.value = ''; f.options.value = ''; f.answer.value = ''; f.points.value = '1'; f.hint.value = '';
+      if (f.level) f.level.value = 'medium';
       const t = document.getElementById('qTitle'), b = document.getElementById('qSubmit'), c = document.getElementById('qCancel');
       if (t) t.textContent = 'إضافة سؤال';
       if (b) b.textContent = 'إضافة السؤال';
@@ -355,6 +373,7 @@
         f.answer.value = q.type === 'mcq' ? String((Number(q.answer) || 0) + 1) : q.type === 'tf' ? (q.answer ? 'صح' : 'خطأ') : (q.answer || '');
         f.points.value = q.points || 1;
         f.hint.value = q.hint || '';
+        if (f.level) f.level.value = (window.EdaraLevels ? window.EdaraLevels.of(q) : (q.level || 'medium'));
         const t = document.getElementById('qTitle'), sb = document.getElementById('qSubmit'), c = document.getElementById('qCancel');
         if (t) t.textContent = 'تعديل سؤال';
         if (sb) sb.textContent = 'حفظ التعديل';
@@ -376,7 +395,7 @@
           id: editing || undefined,
           chapter_id: chapterId, type, prompt,
           options: type === 'mcq' ? f.options.value.split('\n').map(x => x.trim()).filter(Boolean) : [],
-          answer, points: +f.points.value || 1, hint: f.hint.value.trim(), sort: editing ? undefined : 999
+          answer, points: +f.points.value || 1, hint: f.hint.value.trim(), level: (f.level ? f.level.value : 'medium'), sort: editing ? undefined : 999
         });
         U.toast(editing ? 'اتحفظ التعديل' : 'اتضاف'); U.route();
       } catch (err) { U.toast(err.message); }
@@ -487,8 +506,296 @@
       }
       if (a === 'questions') { render(await A.questions(b, c)); A.bindQuestions(b, c); return; }
       if (a === 'import') { render(await A.importPage()); A.bindImport(); return; }
+      if (a === 'lectures') { render(await A.lectures()); A.bindLectures(); return; }
+      if (a === 'lecture') { render(await A.lectureEdit(b)); A.bindLectureEdit(b); return; }
       location.hash = '#/owner/dashboard';
     } catch (e) { render('<div class="page nonav"><div class="empty"> ' + esc(e.message) + '</div></div>'); }
   };
   window.EdaraAdmin = A;
+})();
+
+;
+/* لوحة المالك: المحاضرات (شرح الدكتور) — نموذج عرض، مش بيحفظ في قاعدة البيانات */
+(function () {
+  const U = window.EdaraUI, { S, I, ar, esc } = U;
+  const { DB } = window.Edara;
+  const A = window.EdaraAdmin;
+  const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>';
+  const KEY = 'edara_mock_lectures_v1';
+  const on = () => !!(window.EdaraDoctorFlag && window.EdaraDoctorFlag());
+  /* نص قصير للزر التجريبي بس — مش بيتحفظ ولا بيظهر لحد */
+  const SAMPLE = ['ده نص نموذجي بيوضح شكل النص بعد التفريغ. في الحقيقي هيتحط هنا كلام المحاضرة نفسه.',
+    'كل سطر قصير بينتهي بنقطتين بيتحول لعنوان قسم:',
+    'والفقرات بتتقسم بالسطر الفاضي، فالنص الطويل بيتقري مريح.',
+    'تقدر تعدّل أو تمسح أي حاجة هنا قبل ما تحفظ.'].join('\n\n');
+  const mockText = () => window.EDARA_MOCK_TRANSCRIPT || SAMPLE;
+  const words = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
+  function save(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) { } }
+  function fmt(ts) { try { return U.fmtDate(new Date(ts).toISOString()); } catch (e) { return ''; } }
+
+  async function names() {
+    const subs = await DB.subjects().catch(() => []);
+    const byId = {};
+    for (const s of subs) {
+      byId[s.id] = { name: s.name, chapters: {} };
+      try { const chs = await DB.chapters(s.id); (chs || []).forEach(c => { byId[s.id].chapters[c.id] = ar(c.number) + '. ' + c.title; }); } catch (e) { }
+    }
+    return byId;
+  }
+
+  A.lectures = async function () {
+    if (!on()) { location.hash = '#/owner/dashboard'; return ''; }
+    const list = await DB.lectures().catch(() => []);
+    const nm = await names();
+    const rows = list.map(l => {
+      const s = nm[l.subject_id] || {};
+      const chap = (s.chapters || {})[l.chapter_id] || '';
+      return '<div class="card lectrow" style="margin-bottom:10px">' +
+        '<div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0;flex:1">' +
+        '<div style="font-weight:800;font-size:14px">' + esc(l.title || 'محاضرة') + '</div>' +
+        '<div class="small muted" style="margin-top:4px;line-height:1.7">' + esc(s.name || '') + (chap ? ' · ' + esc(chap) : ' · من غير فصل') + '</div>' +
+        '<div class="row small muted" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip gray">' + ar(words(l.body)) + ' كلمة</span>' +
+        '<span class="chip gray">' + fmt(l.updated_at || l.created_at) + '</span><span class="chip green">ظاهرة للطلبة</span>' +
+        (l.source === 'fallback' ? '<span class="chip amber">من المحرك البديل — مسودة</span>' : '') + '</div>' +
+        '</div><div class="acts"><a class="btn btn-outline btn-sm" href="#/owner/lecture/' + l.id + '">' + I.edit + ' تعديل</a>' +
+        '<button class="btn btn-danger btn-sm" data-del-lect="' + l.id + '" data-chap="' + l.chapter_id + '">' + I.trash + '</button></div></div></div>';
+    }).join('');
+    return A.wrap(
+      '<div class="owncol">' +
+      '<div class="card" style="background:#eef0ff;border:1px solid #dcdffb"><div class="small" style="line-height:1.9">' +
+      'المحاضرة بتتربط <b>بمادة وبفصل</b>، والنص بيظهر للطلبة في تاب «شرح الدكتور» جوه الفصل ده.</div></div>' +
+      '<a class="btn btn-primary" href="#/owner/lecture/new" style="margin:14px 0;width:100%;justify-content:center">' + I.plus + ' إضافة محاضرة</a>' +
+      (list.length ? rows : '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.layers + '</div>لسه مفيش محاضرات</div></div>') +
+      '<div class="small muted" style="margin-top:12px;line-height:1.9">المحاضرات بتتحفظ في قاعدة البيانات، وأي طالب يفتح الفصل هيلاقيها.</div></div>',
+      'المحاضرات (شرح الدكتور)');
+  };
+  A.bindLectures = function () {
+    document.querySelectorAll('[data-del-lect]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('حذف المحاضرة؟ النص هيتشال من الفصل.')) return;
+      b.disabled = true;
+      try { await DB.deleteLecture(b.dataset.delLect, b.dataset.chap); U.toast('اتحذفت'); U.route(); }
+      catch (e) { U.toast(e.message); b.disabled = false; }
+    }));
+  };
+
+  /* خانة مفتاح التفريغ: متخزن في المتصفح بس، ومعروض مقنّع */
+  function keyBoxHtml() {
+    const T = window.EdaraTranscribe;
+    const k = T ? T.getKey() : '';
+    if (k) {
+      return '<div class="row between" style="align-items:center;gap:10px;flex-wrap:wrap">' +
+        '<div><div class="small muted">مفتاح التفريغ</div>' +
+        '<div class="row" style="gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap"><span class="chip green" id="trKeyMask">' + esc(T.maskKey(k)) + '</span>' +
+        '<span class="small muted">متخزن في المتصفح ده بس</span></div></div>' +
+        '<div class="row" style="gap:6px"><button type="button" class="btn btn-outline btn-sm" id="trKeyChange">تغيير</button>' +
+        '<button type="button" class="btn btn-danger btn-sm" id="trKeyClear">مسح</button></div></div>';
+    }
+    return '<div><div class="small muted">مفتاح التفريغ</div>' +
+      '<div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center">' +
+      '<input type="password" id="trKey" placeholder="الصق مفتاح Google AI Studio" style="flex:1;min-width:170px">' +
+      '<button type="button" class="btn btn-primary btn-sm" id="trKeySave" style="width:auto;padding:10px 16px">حفظ المفتاح</button></div>' +
+      '<div class="small muted" style="margin-top:6px;line-height:1.8">المفتاح بيتخزن في المتصفح ده بس، ومبيتبعتش لأي مكان غير جوجل. ' +
+      '<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">هات مفتاح مجاني من AI Studio</a></div></div>';
+  }
+
+  A.lectureEdit = async function (id) {
+    if (!on()) { location.hash = '#/owner/dashboard'; return ''; }
+    const subs = await DB.subjects();
+    let editing = null;
+    if (id && id !== 'new') {
+      try { editing = (await DB.lectures()).find(x => x.id === id) || null; } catch (e) { editing = null; }
+    }
+    const subOpts = '<option value="">اختار المادة</option>' + subs.map(s =>
+      '<option value="' + s.id + '"' + (editing && editing.subject_id === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('');
+    const voice = editing
+      ? '<div class="vbox" style="text-align:right"><div class="row between"><div class="small muted">التسجيل المرتبط بالمحاضرة</div><span class="chip gray">محفوظة</span></div>' +
+        '<div class="vfile">' + I.file + ' تسجيل المحاضرة — ' + esc(editing.title || '') + '</div>' +
+        '<div class="small muted" style="margin-top:8px">تقدر تختار ملف تاني وتفرّغه من الأول لو حبيت.</div>' +
+        '<div class="row" style="gap:8px;justify-content:flex-start;margin-top:10px;flex-wrap:wrap">' +
+        '<label class="btn btn-outline btn-sm" style="width:auto;padding:9px 16px;cursor:pointer">' + I.file + ' اختار ملف تاني' +
+        '<input type="file" id="voiceFile" accept="audio/*" style="display:none"></label></div>' +
+        '<div id="voiceName"></div></div>'
+      : '<div class="vbox"><div class="ic">' + MIC + '</div>' +
+        '<div style="font-weight:800;font-size:14px">حط تسجيل المحاضرة</div>' +
+        '<div class="small muted" style="margin-top:4px">ملف صوتي من الجهاز، أو سجّل من التطبيق (لسه مش شغال).</div>' +
+        '<div class="row" style="gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap">' +
+        '<label class="btn btn-primary btn-sm" style="width:auto;padding:10px 18px;cursor:pointer">' + I.file + ' اختار ملف صوتي' +
+        '<input type="file" id="voiceFile" accept="audio/*" style="display:none"></label>' +
+        '<button type="button" class="btn btn-outline btn-sm" id="recBtn" disabled style="opacity:.55">' + MIC + ' سجّل من التطبيق</button></div>' +
+        '<div class="small muted" style="margin-top:10px">التسجيل من التطبيق جاي في المرحلة التانية.</div>' +
+        '<div id="voiceName"></div></div>';
+    return A.wrap(
+      '<form id="lectForm" class="owncol">' +
+      '<div class="step-h"><span class="step-n">١</span> التسجيل</div>' + voice +
+      '<div class="step-h"><span class="step-n">٢</span> المادة والفصل</div>' +
+      '<div class="card"><div class="field"><label>المادة</label><select name="subject" id="lectSub">' + subOpts + '</select></div>' +
+      '<div class="field" style="margin-top:12px"><label>الفصل اللي النص هيظهر جواه</label><select name="chapter" id="lectChap"><option value="">اختار المادة الأول</option></select></div></div>' +
+      '<div class="step-h"><span class="step-n">٣</span> النص</div>' +
+      '<div class="card">' +
+      '<div class="keybox" id="trKeyBox">' + keyBoxHtml() + '</div>' +
+      '<div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px">' +
+      '<button type="button" class="btn btn-primary btn-sm" id="trBtn" style="width:auto;padding:10px 18px">' + MIC + ' فرّغ التسجيل</button>' +
+      '<span class="small muted" id="trTimer"></span><span class="small muted" id="trMeta"></span></div>' +
+      '<div style="margin-top:10px"><span class="chip amber" id="trState">حط ملف صوتي ومفتاح التفريغ</span></div>' +
+      '<div class="small muted" style="margin-top:8px;line-height:1.9">الزر بيضغط التسجيل على جهازك (١٦ كيلو مونو) وبيبعته لمحرك التفريغ، والنص بيرجع في الخانة تحت تعدّله قبل ما تنشر. ولو حبيت تلزق النص بنفسك زي الأول، ده لسه شغال.</div>' +
+      '<div id="trDraft" class="callout amber" style="display:none;margin-top:12px;text-align:right;line-height:1.9">' +
+      '<div class="h">مسودة تقريبية — مش نص جاهز للنشر</div>' +
+      '<div class="small">النص ده طالع من محرك بديل، لأن محرك التفريغ الأساسي كان مش متاح بعد كل محاولاته. راجعه كلمة كلمة قبل النشر: كلمات مقطوعة أو مقلوبة، جمل ناقصة في آخر الفقرات، أسماء ومصطلحات المادة، وكلام الفصل اللي مش من المحاضرة.</div></div>' +
+      '<div class="field" style="margin-top:12px"><label>نص المحاضرة</label><textarea id="trText" style="min-height:240px;line-height:2" placeholder="الصق نص المحاضرة هنا، أو اكتبه بنفسك. سطر قصير بينتهي بنقطتين (:) بيتحول لعنوان قسم، والسطر الفاضي بيفصل بين الفقرات">' + esc(editing ? editing.body : '') + '</textarea></div>' +
+      '<div class="field" style="margin-top:10px"><label>عنوان المحاضرة</label><input name="title" id="lectTitle" placeholder="محاضرة ١ — يعني إيه إدارة تعليمية" value="' + esc(editing ? editing.title : '') + '"></div></div>' +
+      '<div class="row" style="gap:10px;margin-top:14px"><button class="btn btn-primary" type="submit" style="flex:1">' + (editing ? 'حفظ التعديلات' : 'أضف للفصل') + '</button>' +
+      '<a class="btn btn-outline" href="#/owner/lectures" style="flex:0 0 auto;width:auto;padding:14px 22px">لا، رجوع</a></div>' +
+      (editing ? '<button type="button" class="btn btn-danger" id="delLect" style="margin-top:10px;width:100%;justify-content:center">' + I.trash + ' حذف المحاضرة</button>' : '') +
+      '</form>',
+      editing ? 'تعديل محاضرة' : 'إضافة محاضرة', '#/owner/lectures');
+  };
+
+  A.bindLectureEdit = function (id) {
+    const f = document.getElementById('lectForm');
+    if (!f) return;
+    let editing = null;
+    let draftFlag = false;
+    const sub = document.getElementById('lectSub');
+    const chap = document.getElementById('lectChap');
+    const fillChapters = async (sid, sel) => {
+      if (!sid) { chap.innerHTML = '<option value="">اختار المادة الأول</option>'; return; }
+      chap.innerHTML = '<option value="">جاري التحميل…</option>';
+      const chs = await DB.chapters(sid).catch(() => []);
+      chap.innerHTML = '<option value="">اختار الفصل</option>' + chs.map(c =>
+        '<option value="' + c.id + '"' + (sel === c.id ? ' selected' : '') + '>' + ar(c.number) + '. ' + esc(c.title) + '</option>').join('');
+    };
+    sub.addEventListener('change', () => fillChapters(sub.value, ''));
+    if (id && id !== 'new') {
+      DB.lectures().then(list => {
+        editing = list.find(x => x.id === id) || null;
+        if (editing && editing.subject_id) { sub.value = editing.subject_id; fillChapters(editing.subject_id, editing.chapter_id); }
+      }).catch(() => { });
+    }
+    if (sub.value) fillChapters(sub.value, '');
+    const vf = document.getElementById('voiceFile');
+    if (vf) vf.addEventListener('change', () => {
+      const n = vf.files && vf.files[0] ? vf.files[0].name : '';
+      const box = document.getElementById('voiceName');
+      if (box) box.innerHTML = n ? '<div class="vfile">' + I.check + ' ' + esc(n) + '</div>' : '';
+    });
+    const rebindKey = () => {
+      const box = document.getElementById('trKeyBox');
+      if (!box || !window.EdaraTranscribe) return;
+      const T = window.EdaraTranscribe;
+      const save = document.getElementById('trKeySave');
+      if (save) save.addEventListener('click', () => {
+        const inp = document.getElementById('trKey');
+        const v = ((inp && inp.value) || '').trim();
+        if (!v) return U.toast('الصق المفتاح الأول');
+        T.setKey(v);
+        box.innerHTML = keyBoxHtml(); rebindKey();
+        U.toast('اتحفظ المفتاح في المتصفح ده');
+      });
+      const chg = document.getElementById('trKeyChange');
+      if (chg) chg.addEventListener('click', () => {
+        T.setKey(''); box.innerHTML = keyBoxHtml(); rebindKey();
+        const inp = document.getElementById('trKey'); if (inp) inp.focus();
+      });
+      const clr = document.getElementById('trKeyClear');
+      if (clr) clr.addEventListener('click', () => {
+        T.setKey(''); box.innerHTML = keyBoxHtml(); rebindKey();
+        U.toast('اتمسح المفتاح من المتصفح');
+      });
+    };
+    rebindKey();
+    const tr = document.getElementById('trBtn');
+    const st = document.getElementById('trState');
+    if (tr) tr.addEventListener('click', async () => {
+      const T = window.EdaraTranscribe;
+      const tm = document.getElementById('trTimer');
+      const mt = document.getElementById('trMeta');
+      const ta = document.getElementById('trText');
+      const setState = (cls, txt) => { st.className = 'chip ' + cls; st.textContent = txt; };
+      if (!T) { setState('red', 'محرك التفريغ مش محمّل'); return; }
+      const vf2 = document.getElementById('voiceFile');
+      const file = vf2 && vf2.files && vf2.files[0];
+      if (!file) { setState('red', 'اختار ملف صوتي في الخطوة ١ الأول'); return; }
+      if (!T.getKey()) {
+        setState('red', 'محتاج مفتاح التفريغ — الصقه فوق');
+        const i = document.getElementById('trKey'); if (i) i.focus();
+        return;
+      }
+      if (ta && ta.value.trim() && !confirm('فيه نص في الخانة. أستبدله بالنص اللي هيرجع من التفريغ؟')) return;
+      let usedFallback = false;
+      tr.disabled = true;
+      const buildTag = 'نسخة ' + (((window.Edara || {}).CFG || {}).build || '');
+      if (mt) mt.textContent = buildTag;
+      const t0 = Date.now();
+      const tick = () => { if (tm) tm.textContent = '⏱ ' + Math.floor((Date.now() - t0) / 1000) + ' ث'; };
+      tick();
+      const timer = setInterval(tick, 1000);
+      try {
+        setState('amber', 'بيفرّغ…');
+        const chs = sub.value ? await DB.chapters(sub.value).catch(() => []) : [];
+        const sName = sub.selectedOptions && sub.selectedOptions[0] ? sub.selectedOptions[0].textContent : '';
+        const sNames = [].map.call(sub.options, o => (o.value ? o.textContent : ''));
+        const out = await T.transcribe(file, {
+          vocab: T.vocabulary(sName, chs, sNames),
+          subjectName: sName,
+          onStage: txt => setState('amber', txt),
+          onUpload: p => setState('amber', 'بيرفع ' + p + '٪'),
+          onRetry: (n, wait) => setState('amber', 'جوجل مش مستجيب — إعادة محاولة ' + n + ' بعد ' + Math.round(wait / 1000) + ' ث'),
+          onCompressed: z => {
+            if (mt) mt.textContent = (Math.round(z.bytes / 104857.6) / 10) + ' ميجا لـ ' + Math.round(z.seconds) + ' ث · ' + buildTag;
+          }
+        });
+        if (ta) ta.value = out.text;
+        const w = out.text.split(/\s+/).filter(Boolean).length;
+        const nsec = out.text.split(/\n/).filter(x => /:\s*$/.test(x.trim())).length;
+        usedFallback = !!out.fallback;
+        draftFlag = usedFallback;
+        const dn = document.getElementById('trDraft');
+        if (dn) dn.style.display = usedFallback ? 'block' : 'none';
+        const tail = (out.sectioned
+          ? w + ' كلمة في ' + nsec + ' أقسام'
+          : w + ' كلمة (التقسيم لأقسام مظبطش، النص كله في خانة واحدة)');
+        if (usedFallback) setState('amber', 'مسودة تقريبية من محرك بديل (' + (out.fallbackModel || 'بديل') + ') — ' + tail + '، راجعها كلمة كلمة');
+        else setState('green', 'خلص التفريغ — ' + tail + '، راجع النص وعدّله قبل النشر');
+      } catch (e) {
+        setState('red', (e && e.message) || 'مش عارف أفرّغ');
+        if (e && e.kind === 'key') { const i = document.getElementById('trKey'); if (i) i.focus(); }
+      } finally {
+        clearInterval(timer);
+        if (tm) tm.textContent = '';
+        tr.disabled = false;
+      }
+    });
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const text = document.getElementById('trText').value.trim();
+      const title = document.getElementById('lectTitle').value.trim() || 'محاضرة';
+      const sid = sub.value, cid = chap.value;
+      if (!sid) return U.toast('اختار المادة');
+      if (!cid) return U.toast('اختار الفصل');
+      if (!text) return U.toast('مفيش نص — الصق النص أو دوس «فرّغ التسجيل»');
+      const btn = f.querySelector('button[type=submit]');
+      if (draftFlag) {
+        const okDraft = confirm('النص ده طالع من محرك التفريغ البديل، يعني مسودة تقريبية مش نص جاهز.\n\nراجع قبل النشر:\n• كلمات مقطوعة أو مقلوبة\n• جمل ناقصة في آخر الفقرات\n• أسماء ومصطلحات المادة\n• كلام الفصل اللي مش من المحاضرة\n\nأنشر النص زي ما هو؟');
+        if (!okDraft) return;
+      }
+      const src = draftFlag ? 'fallback' : ((editing && editing.source) ? editing.source : 'primary');
+      btn.disabled = true; btn.textContent = 'بيتحفظ…';
+      try {
+        await DB.saveLecture({ id: editing ? editing.id : null, chapter_id: cid, subject_id: sid, title, text, source: src });
+        U.toast(editing ? 'اتحفظت التعديلات' : 'اتضافت — هتظهر في تاب شرح الدكتور');
+        location.hash = '#/owner/lectures';
+      } catch (err) {
+        U.toast(err.message || 'مش عارف أحفظ');
+        btn.disabled = false; btn.textContent = editing ? 'حفظ التعديلات' : 'أضف للفصل';
+      }
+    });
+    const del = document.getElementById('delLect');
+    if (del) del.addEventListener('click', async () => {
+      if (!confirm('حذف المحاضرة نهائيًا؟')) return;
+      del.disabled = true;
+      try { await DB.deleteLecture(id, editing ? editing.chapter_id : ''); U.toast('اتحذفت'); location.hash = '#/owner/lectures'; }
+      catch (err) { U.toast(err.message); del.disabled = false; }
+    });
+  };
 })();
