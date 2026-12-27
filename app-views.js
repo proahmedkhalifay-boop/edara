@@ -430,6 +430,7 @@
   let FL = null;
   /* دالة واحدة توقف مؤقّت الكروت — الملف مقسّم لأكتر من بلوك، فالمسار بينده عليها من برّه */
   U.flashStop = function () { if (FL && FL.timer) { clearInterval(FL.timer); FL.timer = null; } FL = null; };
+  function paraList(v) { if (Array.isArray(v)) return v.filter(Boolean); if (typeof v === 'string') return v.split(/\n+/).map(x => x.trim()).filter(Boolean); return []; }
   function firstLine(t) { const x = String(t || '').replace(/\s+/g, ' ').trim(); if (!x) return ''; const m = x.split(/[.؟!،]/)[0]; return (m || x).slice(0, 90); }
   function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = r[i]; r[i] = r[j]; r[j] = t; } return r; }
   async function buildDeck(scope) {
@@ -523,7 +524,7 @@
     if (els.length) {
       body = '<h2>شرح الفصل</h2>' + els.map(e => '<div class="pel"><div class="pt">' + esc(e.term || '') + '</div>' +
         (e.definition ? '<div class="pd">' + bold(e.definition) + '</div>' : '') +
-        paragraphsOf(e.explanation).map(t => '<p class="pp">' + bold(t) + '</p>').join('') +
+        paraList(e.explanation).map(t => '<p class="pp">' + bold(t) + '</p>').join('') +
         (e.example ? '<div class="pd"><b>مثال: </b>' + bold(e.example) + '</div>' : '') + '</div>').join('');
     } else if (secs.length) {
       body = '<h2>شرح الفصل</h2>' + secs.map(x => '<div class="pel">' + (x.heading ? '<div class="pt">' + esc(x.heading) + '</div>' : '') +
