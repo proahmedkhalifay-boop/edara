@@ -478,14 +478,14 @@
         if (!FL || FL.done) return;
         FL.left--;
         const el = document.getElementById('flashTime');
-        if (el) el.textContent = mmss(FL.left);
+        if (el) el.textContent = U.mmss(FL.left);
         if (FL.left <= 0) { FL.done = true; if (FL.timer) { clearInterval(FL.timer); FL.timer = null; } saveFlash(FL.known, FL.deck.length); try { U.route(); } catch (e) { } }
       }, 1000);
     }
     if (FL.done || FL.i >= FL.deck.length) return flashResultHtml();
     const c = FL.deck[FL.i];
     return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/flash">' + I.chev + '</a><b style="font-size:15px">مراجعة سريعة</b>' +
-      '<span class="flashtime">' + I.clock + ' <span id="flashTime">' + mmss(FL.left) + '</span></span></div>' +
+      '<span class="flashtime">' + I.clock + ' <span id="flashTime">' + U.mmss(FL.left) + '</span></span></div>' +
       '<div class="pad"><div class="row between small muted" style="margin-bottom:8px"><span>كارت ' + ar(FL.i + 1) + ' من ' + ar(FL.deck.length) + '</span><span>' + esc(c.sname || '') + '</span></div>' +
       '<div class="bar" style="margin-bottom:14px"><i style="width:' + Math.round(FL.i / FL.deck.length * 100) + '%"></i></div>' +
       '<div class="flashcard" id="flashCard"><div class="fk">' + esc(c.cht || '') + '</div><div class="fq">' + esc(c.k) + '</div>' +
