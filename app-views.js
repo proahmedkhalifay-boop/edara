@@ -242,6 +242,358 @@
   V.nav = nav;
 
   /* ---------------- الرئيسية ---------------- */
+  /* ================= pilot44: ذاكر إيه النهاردة، التذكير، الكروت، PDF، الوضع الليلي ================= */
+  const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>';
+  const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
+  const THEME_KEY = 'edara_theme';
+  function themeNow() { try { return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } }
+  function themeIcon() { return themeNow() === 'dark' ? SUN : MOON; }
+  function applyTheme(t) {
+    try { localStorage.setItem(THEME_KEY, t === 'dark' ? 'dark' : 'light'); } catch (e) { }
+    try {
+      if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+      else document.documentElement.removeAttribute('data-theme');
+      const m = document.querySelector('meta[name=theme-color]');
+      if (m) m.setAttribute('content', t === 'dark' ? '#0f1424' : '#4f46e5');
+    } catch (e) { }
+  }
+  function toggleTheme() {
+    const t = themeNow() === 'dark' ? 'light' : 'dark';
+    applyTheme(t);
+    document.querySelectorAll('#themeBtn').forEach(b => { b.innerHTML = themeIcon(); });
+    U.toast(t === 'dark' ? 'الوضع الليلي اتفعّل' : 'الوضع العادي رجع');
+  }
+  V.toggleTheme = toggleTheme;
+  applyTheme(themeNow());
+
+  /* ---------- تخزين محلي: موعد الامتحان وإعدادات التذكير ---------- */
+  function dayKey(d) { try { return new Date(d).toISOString().slice(0, 10); } catch (e) { return ''; } }
+  function getExam() { try { const v = JSON.parse(localStorage.getItem('edara_exam_v1') || 'null'); return v && v.date ? v : null; } catch (e) { return null; } }
+  function setExam(v) { try { if (v) localStorage.setItem('edara_exam_v1', JSON.stringify(v)); else localStorage.removeItem('edara_exam_v1'); } catch (e) { } }
+  function remSettings() { try { return Object.assign({ on: false }, JSON.parse(localStorage.getItem('edara_rem_v1') || '{}')); } catch (e) { return { on: false }; } }
+  function setRem(v) { try { localStorage.setItem('edara_rem_v1', JSON.stringify(v)); } catch (e) { } }
+  function flashLast() { try { const v = JSON.parse(localStorage.getItem('edara_flash_v1') || 'null'); return v && v.at && (Date.now() - v.at) < 30 * 86400000 ? v : null; } catch (e) { return null; } }
+  function saveFlash(known, total) { try { localStorage.setItem('edara_flash_v1', JSON.stringify({ known, total, at: Date.now() })); } catch (e) { } }
+  function lastStudyDays() {
+    let last = '';
+    (S.attempts || []).forEach(a => { const t = a.created_at || ''; if (t > last) last = t; });
+    if (!last) return null;
+    const d = Math.floor((Date.now() - new Date(last).getTime()) / 86400000);
+    return isNaN(d) ? null : d;
+  }
+  function examDays(ex) {
+    if (!ex || !ex.date) return null;
+    const t = new Date(ex.date + 'T09:00:00').getTime();
+    if (isNaN(t)) return null;
+    return Math.ceil((t - Date.now()) / 86400000);
+  }
+
+  /* ---------- إشعارات ---------- */
+  async function notify(title, body) {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (reg && reg.showNotification) { await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', dir: 'rtl', lang: 'ar', tag: 'edara-daily' }); return true; }
+    } catch (e) { }
+    try { new Notification(title, { body, dir: 'rtl', lang: 'ar' }); return true; } catch (e) { }
+    return false;
+  }
+  async function maybeNotify() {
+    const st = remSettings();
+    if (!st.on) return;
+    try { if (!('Notification' in window) || Notification.permission !== 'granted') return; } catch (e) { return; }
+    const today = dayKey(Date.now());
+    if (st.lastNotif === today) return;
+    const ex = getExam(), ed = examDays(ex);
+    const d = lastStudyDays();
+    let title = '', body = '';
+    if (ed !== null && ed >= 0 && ed <= 7) { title = 'فاضل ' + ar(ed) + ' يوم على الامتحان'; body = 'افتح التطبيق وذاكر فصلين النهاردة — ١٠ دقايق كفاية'; }
+    else if (d === null || d >= 1) { title = 'لسه مذاكرتش النهاردة'; body = '١٠ دقايق مراجعة تفرق — ابدأ من «ذاكر إيه النهاردة»'; }
+    else return;
+    if (await notify(title, body)) { st.lastNotif = today; setRem(st); }
+  }
+  U.maybeNotify = maybeNotify;
+
+  /* ---------- ملف التقويم (.ics) ---------- */
+  function icsEsc(t) { return String(t || '').replace(/\\/g, '\\\\').replace(/[;,]/g, m => '\\' + m).replace(/\n/g, '\\n'); }
+  function icsText(title, dateStr, desc) {
+    const d = String(dateStr || '').replace(/-/g, '');
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Edara//AR//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+      'UID:edara-exam-' + d + '@edara-app', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + d,
+      'SUMMARY:' + icsEsc(title), 'DESCRIPTION:' + icsEsc(desc), 'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY',
+      'DESCRIPTION:' + icsEsc(title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  }
+  function downloadIcs() {
+    const ex = getExam();
+    if (!ex) { U.toast('حدّد موعد الامتحان الأول'); return; }
+    const s = S.subjects.find(x => x.id === ex.sid);
+    const name = s ? s.name : 'امتحان';
+    const txt = icsText('امتحان ' + name, ex.date, 'من تطبيق إدارة مدرسية ' + CFG.year);
+    try {
+      const blob = new Blob(['\ufeff' + txt], { type: 'text/calendar;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'edara-exam-' + ex.date + '.ics';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (e) { } }, 4000);
+      U.toast('ملف التقويم اتنزّل — افتحه يضيف الموعد والتنبيه');
+    } catch (e) { U.toast('مش قادر أنزّل الملف هنا'); }
+  }
+
+  /* ---------- «ذاكر إيه النهاردة» ---------- */
+  async function todayCard(chaptersBySubject, best) {
+    const sc = {};
+    (S.attempts || []).forEach(a => {
+      const b = a.breakdown || {}; const o = (b.mcq ? b.mcq.p : 0) + (b.tf ? b.tf.p : 0);
+      if (!o) return;
+      const p = Math.round((a.score / o) * 100);
+      const c = sc[a.subject_id] || (sc[a.subject_id] = { sum: 0, n: 0 });
+      c.sum += p; c.n++;
+    });
+    const avgOf = id => (sc[id] && sc[id].n) ? Math.round(sc[id].sum / sc[id].n) : null;
+    let weak = null;
+    S.subjects.forEach(s => { const a = avgOf(s.id); if (a === null) return; if (!weak || a < weak.avg) weak = { s, avg: a }; });
+    const lastCh = {};
+    (S.attempts || []).forEach(a => { if (a.chapter_id) { const t = a.created_at || ''; if (!lastCh[a.chapter_id] || t > lastCh[a.chapter_id]) lastCh[a.chapter_id] = t; } });
+
+    /* أخطاء كل فصل: بنقراها للمادة الأضعف بس، عشان الصفحة تفضل سريعة */
+    const mk = {};
+    try {
+      const rows = await DB.mistakes();
+      const sid = (weak && weak.s) ? weak.s.id : (S.subjects[0] && S.subjects[0].id);
+      if (rows && rows.length && sid) {
+        const qs = await DB.subjectQuestions(sid);
+        const byId = {}; (qs || []).forEach(q => byId[q.id] = q.chapter_id);
+        rows.forEach(r => { const c = byId[r.question_id]; if (c) mk[c] = (mk[c] || 0) + 1; });
+      }
+    } catch (e) { }
+
+    const cand = [];
+    S.subjects.forEach(s => {
+      const chs = chaptersBySubject[s.id] || [];
+      chs.forEach(ch => {
+        const p = U.chapterPct(ch, best);
+        if (p >= 100) return;
+        const isWeak = !!(weak && weak.s.id === s.id);
+        const m = mk[ch.id] || 0;
+        let score = 0, why = '';
+        if (m) { score = 100 + Math.min(40, m * 6); why = 'عندك ' + ar(m) + ' سؤال غلط هنا'; }
+        else if (p > 0) { score = 70 + (100 - p) / 4; why = 'وقفت عند ' + pct(p) + ' — كمّل'; }
+        else { score = 40; why = 'لسه مفتحتهوش'; }
+        if (isWeak) score += 12;
+        const lt = lastCh[ch.id];
+        if (lt) {
+          const days = Math.floor((Date.now() - new Date(lt).getTime()) / 86400000);
+          if (days >= 3) { score += 4; if (!m) why = 'آخر مرة ذاكرته من ' + ar(days) + ' يوم'; }
+        }
+        cand.push({ ch, sid: s.id, sname: s.name, p, why, score });
+      });
+    });
+    cand.sort((x, y) => y.score - x.score);
+    const picks = cand.slice(0, 3);
+    const d = lastStudyDays();
+    const hi = d === null ? 'أول خطوة النهاردة' : d === 0 ? 'ذاكرت النهاردة — كمّل شوية' : d === 1 ? 'آخر مذاكرة كانت امبارح' : 'آخر مذاكرة من ' + ar(d) + ' يوم';
+
+    if (!picks.length) {
+      return '<div class="todaycard"><div class="th"><b>ذاكر إيه النهاردة</b><span class="chip glass">' + ar(S.subjects.length) + ' مواد</span></div>' +
+        '<div class="empty-line">' + (S.subjects.length ? 'خلصت كل الفصول المتاحة 🎉 راجع كارت أو اعمل امتحان مادة.' : 'المحتوى لسه بيترفع — أول ما يجهز هنقترح عليك فصول.') + '</div></div>';
+    }
+    return '<div class="todaycard">' +
+      '<div class="th"><b>ذاكر إيه النهاردة</b><span class="chip glass">' + ar(picks.length) + ' فصول</span></div>' +
+      '<div class="tsub">' + hi + (weak ? ' · أضعف مادة: ' + esc(weak.s.name) : '') + '</div>' +
+      '<div class="titems">' + picks.map((x, i) =>
+        '<a class="todayitem" href="#/chapter/' + x.ch.id + '"><span class="tn">' + ar(i + 1) + '</span>' +
+        '<div class="tx"><div class="ta">' + esc(x.ch.title) + '</div><div class="tb">' + esc(x.sname) + ' · ' + x.why + '</div></div>' +
+        '<span class="tc">' + I.chev + '</span></a>').join('') + '</div>' +
+      '<div class="tfoot"><a class="btn" href="#/flash">مراجعة ٥ دقايق</a><a class="btn" href="#/reminders">موعد الامتحان</a></div>' +
+      '</div>';
+  }
+
+  function examCard() {
+    const ex = getExam();
+    const ed = examDays(ex);
+    const s = ex ? S.subjects.find(x => x.id === ex.sid) : null;
+    if (ex && ed !== null) {
+      const chs = (S.subjects.find(x => x.id === ex.sid)) ? null : null;
+      const line = ed > 1 ? 'فاضل ' + ar(ed) + ' يوم' : ed === 1 ? 'فاضل يوم واحد' : ed === 0 ? 'الامتحان النهاردة' : 'الموعد فات — عدّله';
+      return '<div class="remcard"><div class="ri">' + I.bell + '</div><div class="rt">' +
+        '<div class="ra">' + line + ' — ' + esc(s ? s.name : 'امتحان') + '</div>' +
+        '<div class="rb">' + ar(ex.date.split('-').reverse().map((v, i) => i === 0 ? v : v).join('/')) + ' · ' + (ed >= 0 ? 'التطبيق بيحسب الباقي' : 'تعديل الموعد') + '</div></div>' +
+        '<a class="go" href="#/reminders">تعديل</a></div>';
+    }
+    return '<a class="remcard" href="#/reminders" style="display:flex"><div class="ri">' + I.bell + '</div><div class="rt">' +
+      '<div class="ra">حدّد موعد امتحانك</div><div class="rb">هنحسبلك الباقي ونطلّع ملف للتقويم</div></div><span class="go">' + I.chev + '</span></a>';
+  }
+
+  /* ---------- كروت المراجعة السريعة ---------- */
+  let FL = null;
+  function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = r[i]; r[i] = r[j]; r[j] = t; } return r; }
+  async function buildDeck(scope) {
+    const subs = await DB.subjects();
+    const list = (scope && scope !== 'all') ? subs.filter(s => s.id === scope) : subs;
+    const cards = [];
+    for (const s of list) {
+      const chs = await (DB.chapterBody ? DB.chapterBody(s.id) : DB.chapters(s.id)).catch(() => []);
+      (chs || []).forEach(ch => {
+        const pts = (ch.points || []).filter(p => p && (p.title || p.body));
+        if (pts.length) pts.forEach((p, i) => cards.push({ k: p.title || ('نقطة ' + ar(i + 1)), a: p.body || '', ch: ch.id, cht: ch.title, sname: s.name }));
+        else (ch.elements || []).filter(e => e && (e.term || e.definition)).forEach(e => cards.push({ k: e.term || '', a: e.definition || '', ch: ch.id, cht: ch.title, sname: s.name }));
+      });
+    }
+    return shuffle(cards).slice(0, 18);
+  }
+  function flashResultHtml() {
+    const total = FL.deck.length, known = FL.known, unk = FL.unknown;
+    const p = total ? Math.round(known / total * 100) : 0;
+    return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/flash">' + I.chev + '</a><b style="font-size:16px">نتيجة المراجعة</b><span style="width:40px"></span></div>' +
+      '<div class="pad"><div class="flashres"><div class="box"><div class="n" style="color:#0b7a58">' + ar(known) + '</div><div class="l">عرفتها</div></div>' +
+      '<div class="box"><div class="n" style="color:#b3261e">' + ar(unk.length) + '</div><div class="l">مش عارفها</div></div></div>' +
+      '<div class="card" style="margin-top:12px;text-align:center"><div class="small muted">نتيجتك السريعة</div><div style="font-size:26px;font-weight:800;margin-top:4px">' + pct(p) + '</div>' +
+      '<div class="bar" style="margin-top:10px"><i style="width:' + p + '%"></i></div></div>' +
+      (unk.length ? '<div class="section-title"><h2>راجعهم تاني (' + ar(unk.length) + ')</h2></div>' +
+        unk.slice(0, 8).map(c => '<div class="misscard"><div class="mq">' + esc(c.k) + '</div><div class="small muted" style="margin-top:4px">' + esc(c.cht || '') + '</div>' +
+          '<a class="mlink" href="#/chapter/' + c.ch + '">افتح الفصل ›</a></div>').join('') : '') +
+      '<div class="row" style="gap:10px;margin-top:14px"><button class="btn btn-primary" id="flashAgain">جلسة تانية</button><a class="btn btn-outline" href="#/flash">اختار مادة</a></div>' +
+      '</div></div>';
+  }
+  V.flash = async function (scope) {
+    const last = flashLast();
+    if (!scope) {
+      const subs = await DB.subjects();
+      return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/">' + I.chev + '</a><b style="font-size:16px">مراجعة ٥ دقايق</b><span style="width:40px"></span></div>' +
+        '<div class="pad"><div class="card"><div class="row between"><b>اختار مادة</b>' + (last ? '<span class="chip">آخر جلسة ' + ar(last.known) + ' من ' + ar(last.total) + '</span>' : '') + '</div>' +
+        '<div class="small muted" style="margin:6px 0 12px">كروت سريعة من أهم نقاط كل فصل — وش وضهر، وتقول «أعرفها» أو «مش عارفها».</div>' +
+        (subs.length ? '<div class="rows">' + subs.map((s, i) => '<a class="lrow" href="#/flash/' + s.id + '"><span class="ic">' + ar(i + 1) + '</span>' +
+          '<div class="tx"><div class="a">' + esc(s.name) + '</div><div class="b">كروت الفصول</div></div><span class="chev">' + I.chev + '</span></a>').join('') + '</div>' : '<div class="empty">مفيش مواد</div>') +
+        '<a class="btn btn-outline" style="margin-top:12px" href="#/flash/all">كل المواد مع بعض</a></div></div></div>';
+    }
+    if (!FL || FL.scope !== scope) {
+      const deck = await buildDeck(scope);
+      if (!deck.length) return '<div class="page nonav"><div class="empty">مفيش كروت متاحة للمادة دي</div><div class="center"><a class="btn btn-outline btn-sm" href="#/flash">اختار مادة تانية</a></div></div>';
+      FL = { scope, deck, i: 0, known: 0, unknown: [], left: 300, done: false, timer: null };
+      FL.timer = setInterval(() => {
+        if (!FL || FL.done) return;
+        FL.left--;
+        const el = document.getElementById('flashTime');
+        if (el) el.textContent = mmss(FL.left);
+        if (FL.left <= 0) { FL.done = true; if (FL.timer) { clearInterval(FL.timer); FL.timer = null; } saveFlash(FL.known, FL.deck.length); try { U.route(); } catch (e) { } }
+      }, 1000);
+    }
+    if (FL.done || FL.i >= FL.deck.length) return flashResultHtml();
+    const c = FL.deck[FL.i];
+    return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/flash">' + I.chev + '</a><b style="font-size:15px">مراجعة سريعة</b>' +
+      '<span class="flashtime">' + I.clock + ' <span id="flashTime">' + mmss(FL.left) + '</span></span></div>' +
+      '<div class="pad"><div class="row between small muted" style="margin-bottom:8px"><span>كارت ' + ar(FL.i + 1) + ' من ' + ar(FL.deck.length) + '</span><span>' + esc(c.sname || '') + '</span></div>' +
+      '<div class="bar" style="margin-bottom:14px"><i style="width:' + Math.round(FL.i / FL.deck.length * 100) + '%"></i></div>' +
+      '<div class="flashcard" id="flashCard"><div class="fk">' + esc(c.cht || '') + '</div><div class="fq">' + esc(c.k) + '</div>' +
+      '<div class="fa">' + bold(c.a || '') + '</div><div class="fhint" id="flashHint">دوس على الكارت تشوف الإجابة</div></div>' +
+      '<div class="flashbar" style="margin-top:14px"><button class="btn btn-unknown" data-fk="0">مش عارفها</button><button class="btn btn-known" data-fk="1">أعرفها</button></div>' +
+      '<div class="center small muted" style="margin-top:10px"><a href="#/chapter/' + c.ch + '">افتح الفصل كامل</a></div></div></div>';
+  };
+  V.bindFlash = function () {
+    const card = document.getElementById('flashCard');
+    if (card) card.addEventListener('click', () => { card.classList.toggle('flipped'); const h = document.getElementById('flashHint'); if (h) h.style.display = 'none'; });
+    document.querySelectorAll('[data-fk]').forEach(b => b.addEventListener('click', () => {
+      if (!FL || FL.done) return;
+      if (b.dataset.fk === '1') FL.known++; else FL.unknown.push(FL.deck[FL.i]);
+      FL.i++;
+      if (FL.i >= FL.deck.length) { FL.done = true; if (FL.timer) { clearInterval(FL.timer); FL.timer = null; } saveFlash(FL.known, FL.deck.length); }
+      U.route();
+    }));
+    const again = document.getElementById('flashAgain');
+    if (again) again.addEventListener('click', () => { FL = null; U.route(); });
+  };
+
+  /* ---------- تصدير ملخص الفصل PDF ---------- */
+  V.printChapter = async function (id) {
+    const rc = await DB.resolveChapter(id).catch(() => null);
+    const sid = rc ? rc.subjectId : id.replace(/-\d+$/, '');
+    let chs = await (DB.chapterBody ? DB.chapterBody(sid) : DB.chapters(sid)).catch(() => []);
+    const ch = (chs || []).find(c => c.id === id) || (rc && rc.chapter);
+    if (!ch) return '<div class="page nonav"><div class="empty">الفصل مش موجود</div></div>';
+    const s = S.subjects.find(x => x.id === sid);
+    const els = (ch.elements || []).filter(e => e && (e.term || e.explanation || e.definition));
+    const secs = ch.explain || [];
+    const pts = ch.points || [];
+    let body = '';
+    if (els.length) {
+      body = '<h2>شرح الفصل</h2>' + els.map(e => '<div class="pel"><div class="pt">' + esc(e.term || '') + '</div>' +
+        (e.definition ? '<div class="pd">' + bold(e.definition) + '</div>' : '') +
+        (e.explanation || []).map(t => '<p class="pp">' + bold(t) + '</p>').join('') +
+        (e.example ? '<div class="pd"><b>مثال: </b>' + bold(e.example) + '</div>' : '') + '</div>').join('');
+    } else if (secs.length) {
+      body = '<h2>شرح الفصل</h2>' + secs.map(x => '<div class="pel">' + (x.heading ? '<div class="pt">' + esc(x.heading) + '</div>' : '') +
+        (x.paragraphs || []).map(t => '<p class="pp">' + bold(t) + '</p>').join('') +
+        (x.key_idea ? '<div class="pd"><b>الفكرة المهمة: </b>' + bold(x.key_idea) + '</div>' : '') + '</div>').join('');
+    }
+    if (pts.length) body += '<h2>أهم النقاط</h2>' + pts.map((p, i) => '<div class="ppoint"><span class="pn">' + ar(i + 1) + '</span><div>' +
+      (p.title ? '<b>' + esc(p.title) + '</b> — ' : '') + bold(p.body || '') + '</div></div>').join('');
+    return '<div class="page nonav" style="padding-bottom:24px"><div class="printbar no-print"><a class="btn btn-outline" href="#/chapter/' + id + '">رجوع</a>' +
+      '<button class="btn btn-primary" id="doPrint">اطبع / احفظ PDF</button></div>' +
+      '<div class="pad"><div class="printdoc"><h1>' + esc(ch.title) + '</h1>' +
+      '<div class="pmeta">' + esc(s ? s.name : '') + (s && s.doctor ? ' — ' + esc(s.doctor) : '') + ' · الفصل ' + ar(ch.number) + (ch.pages ? ' · صفحات ' + esc(ch.pages) : '') + ' · إدارة مدرسية ' + CFG.year + '</div>' +
+      body + '</div></div></div>';
+  };
+  V.bindPrint = function () { const b = document.getElementById('doPrint'); if (b) b.addEventListener('click', () => { try { window.print(); } catch (e) { U.toast('المتصفح مش سامح بالطباعة هنا'); } }); };
+
+  /* ---------- صفحة التذكير وموعد الامتحان ---------- */
+  V.reminders = function () {
+    const ex = getExam();
+    const st = remSettings();
+    const perm = (() => { try { return ('Notification' in window) ? Notification.permission : 'unsupported'; } catch (e) { return 'unsupported'; } })();
+    return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/">' + I.chev + '</a><b style="font-size:16px">التذكير وموعد الامتحان</b><span style="width:40px"></span></div>' +
+      '<div class="pad"><div class="card"><b>موعد الامتحان</b>' +
+      '<div class="small muted" style="margin:6px 0 12px">حدّده مرة واحدة، والتطبيق يحسب الباقي ويطلّع ملف تحطه في تقويم موبايلك.</div>' +
+      '<div class="field"><label>المادة</label><select id="exSub">' + S.subjects.map(s => '<option value="' + s.id + '"' + (ex && ex.sid === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label>تاريخ الامتحان</label><input id="exDate" type="date" value="' + (ex ? ex.date : '') + '"></div>' +
+      '<button class="btn btn-primary" id="saveExam">حفظ الموعد</button>' +
+      (ex ? '<button class="btn btn-outline" id="icsBtn" style="margin-top:8px">أضف للتقويم (.ics)</button><button class="btn btn-ghost" id="delExam" style="margin-top:8px">امسح الموعد</button>' : '') +
+      '</div>' +
+      '<div class="card" style="margin-top:12px"><b>تذكير المذاكرة</b>' +
+      '<div class="remrow"><div><div class="lab">تذكير يومي</div><div class="hint">إشعار «لسه مذاكرتش النهاردة» — بيظهر لما تفتح التطبيق (مفيش سيرفر يبعت وانت مقفول)</div></div>' +
+      '<button class="switch ' + (st.on ? 'on' : '') + '" id="remSwitch" aria-label="تذكير يومي"></button></div>' +
+      '<div class="remrow"><div><div class="lab">حالة الإشعارات</div><div class="hint">' +
+      (perm === 'granted' ? 'مسموح — الإشعار هيظهر على الجهاز' : perm === 'denied' ? 'مرفوض من إعدادات المتصفح — فعّله من إعدادات الموقع' : perm === 'unsupported' ? 'المتصفح ده مش بيدعم الإشعارات' : 'لسه مطلبش إذن — دوّر التذكير وهو هيطلب') +
+      '</div></div><button class="btn btn-outline btn-sm" id="testNotif">جرّب</button></div>' +
+      '</div>' +
+      '<div class="callout amber" style="margin-top:12px"><div class="h">إيه اللي بيشتغل فعلًا؟</div>' +
+      'الإشعار بيظهر لما التطبيق مفتوح أو في الخلفية القريبة، ومحتاج إذن من المتصفح. الإشعارات وانت مقفول تمامًا محتاجة سيرفر (Web Push) — عشان كده ملف التقويم هو الطريقة المضمونة قبل الامتحان.</div>' +
+      '</div></div>';
+  };
+  V.bindReminders = function () {
+    const sv = document.getElementById('saveExam');
+    if (sv) sv.addEventListener('click', () => {
+      const sid = (document.getElementById('exSub') || {}).value || '';
+      const date = (document.getElementById('exDate') || {}).value || '';
+      if (!date) { U.toast('اختار تاريخ الامتحان'); return; }
+      setExam({ sid, date });
+      U.toast('اتحفظ الموعد');
+      U.route();
+    });
+    const ics = document.getElementById('icsBtn'); if (ics) ics.addEventListener('click', downloadIcs);
+    const del = document.getElementById('delExam'); if (del) del.addEventListener('click', () => { setExam(null); U.toast('اتمسح الموعد'); U.route(); });
+    const sw = document.getElementById('remSwitch');
+    if (sw) sw.addEventListener('click', async () => {
+      const st = remSettings();
+      if (!st.on) {
+        let perm = 'unsupported';
+        try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch (e) { }
+        if (perm !== 'granted') { U.toast('المتصفح مش سامح بالإشعارات — فعّلها من إعدادات الموقع'); }
+        st.on = true; setRem(st); sw.classList.add('on');
+        if (perm === 'granted') U.toast('التذكير اتفعّل');
+      } else { st.on = false; setRem(st); sw.classList.remove('on'); U.toast('التذكير اتوقف'); }
+    });
+    const tn = document.getElementById('testNotif');
+    if (tn) tn.addEventListener('click', async () => {
+      let perm = 'unsupported';
+      try { if ('Notification' in window) perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); } catch (e) { }
+      if (perm !== 'granted') { U.toast('لازم تسمح بالإشعارات الأول'); return; }
+      const ok = await notify('إدارة مدرسية', 'كده شكل التذكير — ذاكر ١٠ دقايق النهاردة');
+      U.toast(ok ? 'الإشعار اتبعت' : 'مش قادر أبعت إشعار هنا');
+    });
+  };
+
+
   V.home = async function () {
     const best = U.bestAttemptByChapter();
     const per = {}, chaptersBySubject = {};
@@ -275,7 +627,7 @@
     let html = '<div class="page">' +
       '<div class="topbar"><div class="row"><div class="avatar">' + esc(first.charAt(0)) + '</div>' +
       '<div class="greet"><span class="hi">' + hi + '</span><span class="nm">' + esc(name) + '</span></div></div>' +
-      '<div class="row" style="gap:8px">' + ((S.profile && S.profile.role === 'owner') ? '<a class="iconbtn" href="#/owner/dashboard" title="لوحة المالك" aria-label="لوحة المالك">' + I.lock + '</a>' : '') + '<a class="iconbtn" href="#/search">' + I.search + '</a><a class="iconbtn" href="#/me">' + I.user + '</a></div></div>' +
+      '<div class="row" style="gap:8px">' + ((S.profile && S.profile.role === 'owner') ? '<a class="iconbtn" href="#/owner/dashboard" title="لوحة المالك" aria-label="لوحة المالك">' + I.lock + '</a>' : '') + '<button class="iconbtn" id="themeBtn" aria-label="الوضع الليلي" title="الوضع الليلي">' + themeIcon() + '</button><a class="iconbtn" href="#/search">' + I.search + '</a><a class="iconbtn" href="#/me">' + I.user + '</a></div></div>' +
       '<div class="pad">' +
       '<div class="statcard rise"><div class="grow"><div class="t">إجمالي تقدمك في الدبلوم</div>' +
       '<div class="s">' + ar(doneAll) + ' فصول مكتملة من ' + ar(totalAll) + ' — كمّل من حيث ما وقفت</div>' +
@@ -283,6 +635,7 @@
       '<div class="donut"><svg viewBox="0 0 80 80" width="100%" height="100%"><circle cx="40" cy="40" r="34" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="9"/>' +
       '<circle cx="40" cy="40" r="34" fill="none" stroke="#f59e0b" stroke-width="9" stroke-linecap="round" stroke-dasharray="213.6" stroke-dashoffset="' + (213.6 * (1 - dp / 100)).toFixed(1) + '"/></svg>' +
       '<div class="val">' + pct(dp) + '</div></div></div>' +
+      '<div id="todaySlot">' + await todayCard(chaptersBySubject, best) + examCard() + '</div>' +
       '<div class="section-title"><h2>موادي (' + ar(S.subjects.length) + ')</h2><a class="link" href="#/subjects">عرض الكل</a></div>';
     for (const [i, s] of S.subjects.entries()) {
       const st = U.subjectStats(s.id, chaptersBySubject[s.id] || [], best);
@@ -663,9 +1016,9 @@
       }
     } else if (tab === 'points') {
       const pts = ch.points || [];
-      body = pts.length ? '<div class="card"><h3 style="margin-bottom:12px">أهم النقاط</h3>' +
+      body = pts.length ? '<div class="card"><div class="row between" style="margin-bottom:12px"><h3>أهم النقاط</h3><a class="chip" href="#/flash/' + sid + '">مراجعة ٥ دقايق</a></div>' +
         pts.map((p2, i) => '<div style="display:flex;gap:10px;margin-bottom:14px"><span style="width:24px;height:24px;border-radius:8px;background:#eef0fb;color:#4f46e5;font-weight:800;font-size:12px;display:grid;place-items:center;flex:none">' + ar(i + 1) + '</span>' +
-          '<div>' + (p2.title ? '<div style="font-weight:700;font-size:14px">' + esc(p2.title) + '</div>' : '') + '<div class="small" style="color:#556080;line-height:1.9">' + bold(p2.body || '') + '</div></div></div>').join('') +
+          '<div>' + (p2.title ? '<div style="font-weight:700;font-size:14px">' + esc(p2.title) + '</div>' : '') + '<div class="small muted" style="line-height:1.9">' + bold(p2.body || '') + '</div></div></div>').join('') +
         '</div>' : '<div class="card"><div class="empty" style="padding:30px 8px"><div class="em">' + I.layers + '</div>أهم نقاط الفصل لسه بتترفع</div></div>';
     } else if (tab === 'questions') {
       body = qs.length ? '<div class="card"><div class="row between"><h3>أسئلة الفصل</h3><span class="chip">' + ar(qs.length) + ' سؤال</span></div>' +
@@ -682,7 +1035,7 @@
 
     return '<div class="page" style="padding-bottom:0">' +
       '<div class="topbar"><a class="chip" href="#/subject/' + sid + '">' + I.chev + ' ' + esc(s ? s.name : 'المادة') + '</a>' +
-      '<div class="row" style="gap:8px"><button class="iconbtn" id="shareCh">' + I.share + '</button><span class="small muted" style="white-space:nowrap">' + ar(ch.number) + ' من ' + ar(chs.length) + '</span></div></div>' +
+      '<div class="row" style="gap:8px"><button class="iconbtn" id="printCh" data-id="' + id + '" aria-label="اطبع الفصل" title="اطبع أو احفظ PDF">' + I.download + '</button><button class="iconbtn" id="shareCh">' + I.share + '</button><span class="small muted" style="white-space:nowrap">' + ar(ch.number) + ' من ' + ar(chs.length) + '</span></div></div>' +
       '<div class="pad"><h2 style="font-size:17px;line-height:1.6;margin-bottom:14px">' + esc(ch.title) + '</h2>' +
       '<div class="tabs"><button data-tab="explain" class="' + (tab === 'explain' ? 'on' : '') + '">الشرح</button>' +
       '<button data-tab="points" class="' + (tab === 'points' ? 'on' : '') + '">أهم النقاط</button>' +
@@ -1351,10 +1704,10 @@
     const pts = ch.points || [];
     return '<div class="page"><div class="topbar"><a class="iconbtn ghost" href="#/cards/' + subjectId + '">' + I.chev + '</a><b style="font-size:16px">كروت المراجعة</b><span class="chip">' + ar(pts.length) + '</span></div>' +
       '<div class="pad"><div class="small muted" style="margin-bottom:12px">' + esc(ch.title) + ' — دوس على الكارت عشان يتقلب.</div>' +
-      (pts.length ? pts.map((p, i) => '<div class="card flip" data-flip="' + i + '" style="margin-bottom:10px;min-height:96px;cursor:pointer;background:linear-gradient(140deg,#fff,#f6f7ff)">' +
+      (pts.length ? pts.map((p, i) => '<div class="card flip" data-flip="' + i + '" style="margin-bottom:10px;min-height:96px;cursor:pointer">' +
         '<div class="row between"><span class="chip gray">' + ar(i + 1) + '</span><span class="small muted">دوس للتقليب</span></div>' +
         '<div style="font-weight:800;margin-top:8px">' + esc(p.title || '') + '</div>' +
-        '<div class="flip-body" style="display:none;margin-top:8px;color:#556080;line-height:1.9;font-size:13.5px">' + U.bold(p.body || '') + '</div></div>').join('')
+        '<div class="flip-body" style="display:none;margin-top:8px;line-height:1.9;font-size:13.5px">' + U.bold(p.body || '') + '</div></div>').join('')
         : '<div class="card"><div class="empty" style="padding:26px 8px"><div class="em">' + I.layers + '</div>مفيش نقاط لسه في الفصل ده</div></div>') +
       '</div></div>';
   };
@@ -1714,6 +2067,7 @@
     const h0 = h;
     const parts = h.split('/').filter(Boolean);
     const a = parts[0] || '', b = parts[1] || '', c = parts[2] || '';
+    if (FL && a !== 'flash') { if (FL.timer) { clearInterval(FL.timer); } FL = null; }
     try {
       if (!S.user) {
         /* الطالب بيدخل باسم المستخدم — الجلسة محفوظة على الجهاز.
@@ -1787,6 +2141,9 @@
       if (a === 'review' && b) { html = await V.review(b, c === 'wrong'); render(html); return; }
       if (a === 'search') { html = await V.search(b); render(html); V.bindSearch(); return; }
       if (a === 'cards') { html = await V.cards(b, c); render(html); V.bindCards(); return; }
+      if (a === 'flash') { html = await V.flash(b); render(html); V.bindFlash(); return; }
+      if (a === 'reminders') { html = V.reminders(); render(html); V.bindReminders(); return; }
+      if (a === 'print' && b) { html = await V.printChapter(b); render(html, true); V.bindPrint(); return; }
       if (a === 'retry') { html = await V.retry(); render(html); V.bindRetry(); return; }
       location.hash = '#/';
     } catch (e) {
@@ -1907,12 +2264,21 @@
   function boot() {
     if (started) return; started = true;
     route();
+    setTimeout(() => { try { maybeNotify(); } catch (e) { } }, 1500);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
         try { reg.update(); } catch (e) { }
       }).catch(() => { });
     }
   }
+  /* أزرار ثابتة في الهيدر بتتفعّل من مكان واحد، عشان تشتغل على أي شاشة */
+  document.addEventListener('click', e => {
+    const el = e.target && e.target.closest ? e.target : null;
+    if (!el) return;
+    if (el.closest('#themeBtn')) { e.preventDefault(); toggleTheme(); return; }
+    const pr = el.closest('#printCh');
+    if (pr) { e.preventDefault(); location.hash = '#/print/' + pr.getAttribute('data-id'); return; }
+  });
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
