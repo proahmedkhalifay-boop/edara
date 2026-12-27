@@ -1,6 +1,6 @@
 /* pilot9: real transcription (Gemini Transcribe 1) */
-const CACHE='edara-pilot43';
-const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "lame.min.js?h=15d285e2", "app-transcribe.js?h=b636fa00", "app-core.js?h=edcbf6a1", "app-views.js?h=f504e607", "app-admin.js?h=cea50b1f"];
+const CACHE='edara-pilot44';
+const FILES=["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "offline.html", "supabase.js", "seed.b64", "lame.min.js?h=15d285e2", "app-transcribe.js?h=b636fa00", "app-core.js?h=edcbf6a1", "app-views.js?h=3924a8f5", "app-admin.js?h=cea50b1f"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
@@ -23,4 +23,14 @@ self.addEventListener('fetch',e=>{
  }
  e.respondWith(caches.match(req).then(hit=>hit||fetch(req).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{});return r;})
    .catch(()=>caches.match('offline.html'))));
+});
+
+/* pilot44: ضغطة على التذكير بتفتح التطبيق */
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  e.waitUntil((async()=>{
+    const list=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    for(const c of list){ if(c.url.indexOf('/edara/')!==-1){ try{await c.focus();return;}catch(err){} } }
+    try{ await self.clients.openWindow('./'); }catch(err){}
+  })());
 });
