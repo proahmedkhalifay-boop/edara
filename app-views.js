@@ -470,7 +470,7 @@
       const p = U.chapterPct(ch, best);
       const done = p >= 80;
       const isNext = nextCh && nextCh.id === ch.id && !done;
-      const qcount = (await DB.questions(ch.id)).length;
+      const qcount = window.EdaraLiveQ(await DB.questions(ch.id)).length;
       const hot = HOT_CH.has(ch.id);
       html += '<a class="chapter ' + (done ? 'done' : '') + ' ' + (isNext ? 'active' : '') + (hot ? ' hot' : '') + '" href="#/chapter/' + ch.id + '">' +
         '<div class="badge">' + (done ? I.check : ar(ch.number)) + '</div>' +
