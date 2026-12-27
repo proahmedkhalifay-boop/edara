@@ -264,6 +264,7 @@
     U.toast(t === 'dark' ? 'الوضع الليلي اتفعّل' : 'الوضع العادي رجع');
   }
   V.toggleTheme = toggleTheme;
+  U.toggleTheme = toggleTheme;
   applyTheme(themeNow());
 
   /* ---------- تخزين محلي: موعد الامتحان وإعدادات التذكير ---------- */
@@ -427,6 +428,8 @@
 
   /* ---------- كروت المراجعة السريعة ---------- */
   let FL = null;
+  /* دالة واحدة توقف مؤقّت الكروت — الملف مقسّم لأكتر من بلوك، فالمسار بينده عليها من برّه */
+  U.flashStop = function () { if (FL && FL.timer) { clearInterval(FL.timer); FL.timer = null; } FL = null; };
   function shuffle(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = r[i]; r[i] = r[j]; r[j] = t; } return r; }
   async function buildDeck(scope) {
     const subs = await DB.subjects();
@@ -2067,7 +2070,7 @@
     const h0 = h;
     const parts = h.split('/').filter(Boolean);
     const a = parts[0] || '', b = parts[1] || '', c = parts[2] || '';
-    if (FL && a !== 'flash') { if (FL.timer) { clearInterval(FL.timer); } FL = null; }
+    if (a !== 'flash' && U.flashStop) { try { U.flashStop(); } catch (e) { } }
     try {
       if (!S.user) {
         /* الطالب بيدخل باسم المستخدم — الجلسة محفوظة على الجهاز.
@@ -2264,7 +2267,7 @@
   function boot() {
     if (started) return; started = true;
     route();
-    setTimeout(() => { try { maybeNotify(); } catch (e) { } }, 1500);
+    setTimeout(() => { try { if (U.maybeNotify) U.maybeNotify(); } catch (e) { } }, 1500);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
         try { reg.update(); } catch (e) { }
@@ -2275,7 +2278,7 @@
   document.addEventListener('click', e => {
     const el = e.target && e.target.closest ? e.target : null;
     if (!el) return;
-    if (el.closest('#themeBtn')) { e.preventDefault(); toggleTheme(); return; }
+    if (el.closest('#themeBtn')) { e.preventDefault(); if (U.toggleTheme) U.toggleTheme(); return; }
     const pr = el.closest('#printCh');
     if (pr) { e.preventDefault(); location.hash = '#/print/' + pr.getAttribute('data-id'); return; }
   });
