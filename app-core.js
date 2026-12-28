@@ -8,8 +8,8 @@ window.EDARA_CONFIG = {
   year: '٢٠٢٦ / ٢٠٢٧',
   version: '١.١',
   contentVersion: '2026-12-21a',
-  build: 'pilot43',
-  buildTime: '25/12 21:55',
+  build: 'pilot45',
+  buildTime: '28/12 06:20',
   /* توزيع مستويات الامتحان الكامل: ١٢ سهل + ١٦ متوسط + ١٢ صعب */
   examMix: { easy: 12, medium: 16, hard: 12 },
   examMinutes: 75
@@ -1428,7 +1428,7 @@ window.EdaraLevels = (function () {
     },
     /* بيتأكد إن السيرفر بقى بيقدّم النسخة الجديدة فعلاً، عشان الـ reload ميرجعش للقديمة */
     async freshShell(build) {
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 4; i++) {
         try {
           const r = await fetch('index.html?t=' + Date.now() + '&b=' + i, { cache: 'no-store' });
           const j = await fetch('app-core.js?t=' + Date.now() + '&b=' + i, { cache: 'no-store' });
@@ -1439,7 +1439,7 @@ window.EdaraLevels = (function () {
             if (!build || (html.indexOf(build) !== -1 && coreBuild === build)) return true;
           }
         } catch (e) { }
-        await new Promise(res => setTimeout(res, 3000));
+        await new Promise(res => setTimeout(res, 800));
       }
       return false;
     },
